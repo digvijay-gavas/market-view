@@ -11,7 +11,10 @@ if(!html.includes('Content-Security-Policy'))throw new Error('CSP is required');
 // Stamp the commit so the footer shows which version is live (GitHub Actions sets GITHUB_SHA).
 let version=(process.env.GITHUB_SHA||'').slice(0,7);
 if(!version)try{version=execFileSync('git',['rev-parse','--short','HEAD'],{cwd:root}).toString().trim();}catch{version='local';}
-html=html.replace('__BUILD_VERSION__',version+' · '+new Date().toISOString().slice(0,16).replace('T',' ')+' UTC');await writeFile(root+'dist/index.html',html);
+const builtAt=new Date().toISOString();
+html=html.replace('__BUILD_VERSION__',version+' · '+builtAt.slice(0,16).replace('T',' ')+' UTC');await writeFile(root+'dist/index.html',html);
+// Public, no-auth check of what is live: compare `commit` with the pushed HEAD after a deploy.
+await writeFile(root+'dist/version.json',JSON.stringify({commit:process.env.GITHUB_SHA||version,short:version,builtAt})+'\n');
 // Cache-bust per release: GitHub Pages lets browsers keep files for 10 minutes, which could pair a
 // new page with old modules. Every module import and the page's script/CSS links carry ?v=<commit>.
 const tag='?v='+encodeURIComponent(version);
@@ -23,4 +26,4 @@ for(const name of ['index.html','SETUP.html','privacy.html','terms.html']){
  const file=root+'dist/'+name,page=await readFile(file,'utf8');
  await writeFile(file,page.replace(/(href|src)="\.\/src\/(style\.css|app\.js)"/g,(_,attr,path)=>`${attr}="./src/${path}${tag}"`));
 }
-console.log('Built static site in dist/ (HTML, CSS and browser modules only).');
+console.log('Built static site in dist/ (HTML, CSS, browser modules and version.json only).');
