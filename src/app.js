@@ -359,7 +359,7 @@ function renderPositions(){
  $('table-note').textContent=`${rows.length} entries · Click a holding for details. Not-held placeholders never affect portfolio totals.`;
 }
 // Portfolio share bar: fill = current value's share, gold line = the share at the average buying
-// price (invested ÷ portfolio value), dotted line = BM target. Green beyond the gold line is gain,
+// price (invested ÷ portfolio value), faint white line = BM target. Green beyond the gold line is gain,
 // red stripes short of it loss.
 function weightBar(cell,r,total,scale,targetShare){
  const b=holdingBar(r.placeholder?null:r.value,r.placeholder?null:r.cost,total,scale,targetShare);if(!b)return;
