@@ -40,8 +40,11 @@ export async function managedRun(home,{force=false,account,positionsNow=force,sc
   const summary=runSummary(result.checkpoint);summary.partial||=entry.accounts.some(a=>a.phase==='failed');
   entry.phase=summary.partial?'partial':'succeeded';entry.cache=summary.cache;entry.quoteState=summary.quoteState;
   for(const a of entry.accounts)if(a.phase==='captured'){const published=result.checkpoint.positionAccounts.find(p=>p.account===a.account);if(published?.state==='ok')a.phase='synced';else {a.phase='failed';a.error='POSITION_SYNC_FAILED';summary.partial=true;entry.phase='partial';}}
-  if(daily){const s=await d.readJSON(join(home,'state.json'),{});s.dailyCapture={day:daily,completedAt:d.now().toISOString(),partial:Boolean(summary.partial)};await d.atomicJSON(join(home,'state.json'),s);}
+  if(daily){const s=await d.readJSON(join(home,'state.json'),{});s.dailyCapture={day:daily,completedAt:d.now().toISOString(),partial:Boolean(summary.partial)};delete s.dailyAttempt;await d.atomicJSON(join(home,'state.json'),s);}
   return {...summary,ran:true};
- }catch(error){if(entry){entry.phase='failed';entry.error=/^[A-Z_]+$/.test(error.message||'')?error.message:'SYNC_FAILED';for(const c of captures){await (deps.bridge||new ExtensionBridge(home)).finishManaged(c.account,c.id,entry.error,'publish').catch(()=>{});}}throw error;}
+ }catch(error){
+  // Remember a failed daily attempt so the next minute's check does not start it again (see dailyDue).
+  if(daily)try{const s=await d.readJSON(join(home,'state.json'),{});s.dailyAttempt={day:daily,at:d.now().toISOString(),error:/^[A-Z_]+$/.test(error.message||'')?error.message:'SYNC_FAILED'};await d.atomicJSON(join(home,'state.json'),s);}catch{}
+  if(entry){entry.phase='failed';entry.error=/^[A-Z_]+$/.test(error.message||'')?error.message:'SYNC_FAILED';for(const c of captures){await (deps.bridge||new ExtensionBridge(home)).finishManaged(c.account,c.id,entry.error,'publish').catch(()=>{});}}throw error;}
  finally{try{if(entry){entry.completedAt=d.now().toISOString();await d.atomicJSON(join(home,'sync-history.json'),[entry,...history].slice(0,12));}}finally{await release();}}
 }

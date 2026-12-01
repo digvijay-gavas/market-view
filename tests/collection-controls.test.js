@@ -51,6 +51,12 @@ test('daily capture: its own task trigger, due once per IST day from its time, h
  assert.deepEqual(dailyDue(config,{dailyCapture:{day:'2026-11-22'}},mondayNight),{due:true,day:'2026-11-23',catchUp:false});
  assert.equal(dailyDue(config,{dailyCapture:{day:'2026-11-23'}},mondayNight).reason,'DAILY_CAPTURE_DONE');
  assert.equal(dailyDue(config,{},mondayMorning).reason,'NOT_DUE','a fresh install waits for its first slot');
+ // A failed attempt for the slot: ordinary errors wait an hour; errors only the user can fix wait for them.
+ const failed=(error,at)=>({dailyCapture:{day:'2026-11-21'},dailyAttempt:{day:'2026-11-22',at,error}});
+ assert.equal(dailyDue(config,failed('SYNC_FAILED','2026-11-23T03:30:00Z'),mondayMorning).reason,'RETRY_LATER');
+ assert.equal(dailyDue(config,failed('SYNC_FAILED','2026-11-23T02:40:00Z'),mondayMorning).due,true,'retried after an hour');
+ assert.equal(dailyDue(config,failed('GOOGLE_LOGIN_REQUIRED','2026-11-22T03:00:00Z'),mondayMorning).reason,'WAITING_FOR_USER');
+ assert.deepEqual(dailyDue(config,failed('GOOGLE_LOGIN_REQUIRED','2026-11-22T03:00:00Z'),mondayNight),{due:true,day:'2026-11-23',catchUp:false},'the next day slot is tried again');
 });
 test('evening-only positions: market-hours runs fetch prices but never positions',()=>{
  const config={enabled:true,accounts:[{id:'a'}],positionsCadence:'evening',schedule:{open:'09:15',close:'15:30'}};

@@ -90,7 +90,17 @@ capture happens once per market day when the account's Chrome profile is running
 the collector is enabled and the verified NSE calendar permits it. The computer
 must be awake. The extension cannot run in a closed/unloaded Chrome profile and
 does not promise a headless browser. Missed days capture the latest state on the
-next eligible run. **Reconcile positions** queues a manual capture for the
+next eligible run.
+
+The scheduled task also runs a daily capture of every account at the configured
+time (default 20:00 IST, every day). A missed daily slot is caught up once by the
+task's next run. A failed daily attempt is recorded in the private state so it is
+not restarted every minute (each attempt opens every Chrome profile): ordinary
+failures are retried an hour later, and failures only the owner can fix (an
+expired Google login) wait until Google is reconnected on the admin page, which
+clears the record. The admin page shows the last failed attempt and its reason.
+
+**Reconcile positions** queues a manual capture for the
 next poll; **Capture holdings now** in the extension can run while paused or
 outside market hours. These actions still respect PIN attempt protection.
 

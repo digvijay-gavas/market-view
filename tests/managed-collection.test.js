@@ -20,3 +20,9 @@ test('managed ticket blocks ordinary alarm polls and is bound to the authenticat
 
 test('publication failure immediately marks captured operation failed without losing the inbox',async()=>{const f=fixture(),calls=[];f.deps.run=async()=>{throw new Error('DRIVE_SYNC_FAILED');};f.deps.bridge.finishManaged=async(...args)=>calls.push(args);await assert.rejects(managedRun('synthetic',{force:true,account:'bunny'},f.deps),/DRIVE_SYNC_FAILED/);assert.deepEqual(calls.at(-1),['bunny','op','DRIVE_SYNC_FAILED','publish']);});
 test('per-account admin reconciliation delegates to the managed collector',async()=>{const f=fixture(),calls=[];f.deps.managedRun=async(...args)=>{calls.push(args);return {ran:true,partial:false};};const service=new AdminService('synthetic',f.deps),job=service.requestExtensionCapture({account:'bunny'});assert.equal(job.account,'bunny');await service.job.done;assert.equal(calls[0][1].account,'bunny');assert.equal(calls[0][1].force,true);assert.equal(service.job.phase,'complete');});
+test('a failed daily capture is recorded so the next check does not start it again',async()=>{
+ const f=fixture();f.deps.ensureBridge=async()=>true;f.deps.run=async()=>{throw new Error('GOOGLE_LOGIN_REQUIRED');};
+ await assert.rejects(managedRun('synthetic',{force:true,positionsNow:true,daily:'2026-11-22'},f.deps),/GOOGLE_LOGIN_REQUIRED/);
+ const state=[...f.files].find(([p])=>p.endsWith('state.json'))?.[1];
+ assert.deepEqual(state.dailyAttempt,{day:'2026-11-22',at:now.toISOString(),error:'GOOGLE_LOGIN_REQUIRED'});
+});

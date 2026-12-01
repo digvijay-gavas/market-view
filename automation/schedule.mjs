@@ -23,6 +23,11 @@ export function duePlan(config,state,calendar,now=new Date(),force=false){
 }
 
 // Daily capture (default 20:00 IST, every day): due from that time until the day's capture has run.
+// A failed daily attempt is not retried every minute (each try opens every Chrome profile):
+// ordinary failures wait DAILY_RETRY_MS; failures only the user can fix wait until they do
+// (reconnecting Google clears the record).
+export const DAILY_RETRY_MS=3600000;
+export const NEEDS_USER=new Set(['GOOGLE_LOGIN_REQUIRED','DESKTOP_CLIENT_REQUIRED','ENABLE_COLLECTOR_FIRST']);
 export function dailyDue(config,state,now=new Date()){
  if(!config.enabled)return {due:false,reason:'DISABLED'};
  if(config.schedule?.dailyCapture===false)return {due:false,reason:'DAILY_CAPTURE_OFF'};
@@ -31,6 +36,11 @@ export function dailyDue(config,state,now=new Date()){
  const slot=t.minute>=at?t.day:new Date(Date.parse(t.day+'T00:00:00Z')-86400000).toISOString().slice(0,10);
  // A missed slot (PC off, task disabled) is caught up by the next run of the task, once; a
  // fresh install with no capture yet waits for its first slot.
+ const tried=state.dailyAttempt;
+ if(tried?.day===slot&&(!done||done<slot)){
+  if(NEEDS_USER.has(tried.error))return {due:false,reason:'WAITING_FOR_USER',error:tried.error};
+  if(+now-Date.parse(tried.at)<DAILY_RETRY_MS)return {due:false,reason:'RETRY_LATER',error:tried.error};
+ }
  if(done&&done<slot)return {due:true,day:slot,catchUp:slot!==t.day};
  if(!done&&t.minute>=at)return {due:true,day:t.day};
  return {due:false,reason:done&&done>=slot?'DAILY_CAPTURE_DONE':'NOT_DUE'};
