@@ -35,3 +35,9 @@ test('collector writes trends only for stocks held now',()=>{
  const doc=buildTrends(closes,new Set(['held']),{held:{symbol:'SYNTH',exchange:'NSE'}},new Date('2026-01-06T00:00:00Z'));
  assert.deepEqual(Object.keys(doc.stocks),['held']);assert.equal(doc.stocks.held.symbol,'SYNTH');assert.equal(doc.window,200);
 });
+test('BM target on the portfolio bar is target × BM value ÷ portfolio value',async()=>{
+ const {bmTargetShare}=await import('../src/trends.js');
+ assert.equal(bmTargetShare(10,500,1000),5,'10% of a BM part worth half the portfolio');
+ assert.equal(bmTargetShare(null,500,1000),null);assert.equal(bmTargetShare(10,null,1000),null);
+ const b=holdingBar(null,null,1000,20,5);assert.equal(b.fill,0,'not held: empty bar');assert.equal(b.target,25);assert.equal(b.mark,null);
+});

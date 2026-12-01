@@ -124,12 +124,14 @@
  .stock-list{scrollbar-gutter:auto}.stock-list table,.stock-list tbody{display:block;width:100%}.stock-list thead{display:none}.stock-list .holding-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 6px;border:1px solid var(--line);border-radius:9px;padding:12px;margin-bottom:10px}
  .stock-list .holding-row td{display:block;min-width:0;padding:0;border:0;white-space:normal;text-align:left;font-size:13px;overflow-wrap:anywhere}.stock-list .holding-row .holding-name{grid-column:1/-1}.stock-list .holding-name strong{font-size:14px}.stock-list .holding-name small{font-size:10px;margin-top:4px}
  .holding-row td:not(:first-child)::before{content:attr(data-label);display:block;color:var(--muted);font-size:9px;margin-bottom:4px}.stock-list .holding-row td:nth-child(3),.stock-list .holding-row td:nth-child(6){display:none}
- .stock-list .holding-row td:nth-child(7){grid-column:span 2;order:1}.stock-list .holding-row td:nth-child(11){order:1}.stock-list .holding-row td:nth-child(n+8):not(:nth-child(11)){order:2}
- .stock-list .holding-row td:nth-child(8),.stock-list .holding-row td:nth-child(9),.stock-list .holding-row td:nth-child(10){padding-top:8px;border-top:1px solid var(--line)}
- #bm-note{max-height:42px;font-size:9px}#table-note{font-size:9px;line-height:12px}.positions>.section-head{flex-wrap:wrap}.positions .section-head input{width:100%;max-width:100%}
+ .stock-list .holding-row td:nth-child(7){grid-column:span 2}
+ .stock-list .holding-row.open{border-bottom-left-radius:0;border-bottom-right-radius:0;margin-bottom:0;border-bottom-style:dashed}
+ .stock-list .holding-detail{display:block;border:1px solid var(--line);border-top:0;border-radius:0 0 9px 9px;padding:0 12px 12px;margin-bottom:10px}.stock-list .holding-detail>td{display:block;padding:0;border:0}
+ .stock-list .detail-accounts{display:table;font-size:11px}.stock-list .detail-accounts th,.stock-list .detail-accounts td{padding:4px 6px 4px 0;white-space:nowrap}.stock-list .detail-accounts th:nth-child(3),.stock-list .detail-accounts td:nth-child(3){display:none}
+ .stock-list .detail-body{grid-template-columns:minmax(0,1fr);gap:12px}.stock-list .detail-body>*{min-width:0}.stock-list .detail-accounts{width:100%;table-layout:fixed}.stock-list .detail-accounts th:first-child,.stock-list .detail-accounts td:first-child{width:28%;overflow:hidden;text-overflow:ellipsis}.stock-list .detail-facts{grid-template-columns:repeat(2,minmax(0,1fr))}.stock-list .detail-facts dd{font-size:12px}
+  #bm-note{max-height:42px;font-size:9px}#table-note{font-size:9px;line-height:12px}.positions>.section-head{flex-wrap:wrap}.positions .section-head input{width:100%;max-width:100%}
 }
 
-@media(max-width:700px){.stock-list .holding-row.other td:nth-child(n+8):not(:nth-child(11)),.stock-list .holding-row.removed td:nth-child(n+8):not(:nth-child(11)){display:none}}
 
 /* Phones use one page scroll, so the dashboard controls leave the viewport. */
 @media(max-width:700px){
@@ -213,8 +215,9 @@
 .bm-missing .bm-name{color:var(--muted)}
 .bm-track{position:relative;height:10px;background:#20272a;border-radius:4px}
 .bm-bar{position:absolute;left:0;top:0;bottom:0;background:var(--accent);border-radius:0 4px 4px 0}
-.bm-target{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--text);border-radius:1px}
-.bm-key-target{display:inline-block;width:2px;height:12px;background:var(--text);border-radius:1px}
+/* BM target: one dotted, faint line style wherever a target is drawn (Data BM card, Holdings bar). */
+.bm-target{position:absolute;top:-4px;bottom:-4px;width:0;margin-left:-1px;border-left:2px dotted #e6ecf0b3}
+.bm-key-target{display:inline-block;width:0;height:12px;border-left:2px dotted #e6ecf0b3}
 .bm-num{text-align:right;font-variant-numeric:tabular-nums}
 /* Holdings: portfolio share bar with the average-buying-price line, and the 200 DMA mini chart. */
 .hbar{position:relative;display:block;height:7px;margin-top:6px;min-width:84px;background:#20272a;border-radius:4px}
@@ -228,6 +231,15 @@
 .trend-close{fill:none;stroke:#cfd8dc;stroke-width:1.3;stroke-linejoin:round}
 .trend-dma{fill:none;stroke:#9085e9;stroke-width:1.2;stroke-dasharray:3 2}
 .trend-cell small{display:block;font-size:10px;margin-top:2px;white-space:nowrap}
+.holding-title{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}.holding-title .bm-badge{margin:0}
+.holding-row{cursor:pointer}.holding-row:hover>td{background:#ffffff05}.holding-row:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.holding-row.open>td{background:#ffffff08}
+.holding-detail>td{background:#ffffff05;padding:4px 16px 16px;cursor:default}
+.detail-body{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px 24px;align-items:start}
+.detail-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 16px;margin:0}
+.detail-facts dt{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}.detail-facts dd{margin:2px 0 0;font-size:13px;font-variant-numeric:tabular-nums}
+.detail-chart{margin:0}.detail-chart .trend-svg{width:100%;height:90px}.detail-chart figcaption{margin-top:4px;font-size:10px}
+.detail-accounts{grid-column:1/-1;width:100%;border-collapse:collapse;font-size:12px}.detail-accounts th{font-size:10px;color:var(--muted);text-align:left;font-weight:500;padding:4px 8px 4px 0;border-bottom:1px solid var(--line);position:static;background:none}.detail-accounts td{padding:4px 8px 4px 0;border:0;font-variant-numeric:tabular-nums}
 .bm-diff{color:var(--muted)}
 @media (max-width:640px){
  .topbar{flex-wrap:nowrap;gap:8px}

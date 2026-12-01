@@ -40,8 +40,12 @@ export function trendGeometry(points,{width=96,height=28,pad=2}={}){
 // Holding bar: value share of the portfolio (fill) and where it would be at the average buying
 // price (cost share of the portfolio's current value). Scaled to the largest row so small
 // weights stay visible; returns percentages of the track width.
-export function holdingBar(value,cost,total,scale){
- if(!num(value)||!num(total)||total<=0||!num(scale)||scale<=0)return null;
- const share=value/total*100,costShare=num(cost)?cost/total*100:null,w=v=>Math.min(100,Math.max(0,v/scale*100));
- return {share,costShare,fill:w(share),mark:costShare===null?null:w(costShare)};
+// targetShare (optional): the BM target expressed as a share of the whole portfolio (dotted line).
+export function holdingBar(value,cost,total,scale,targetShare=null){
+ if(!num(total)||total<=0||!num(scale)||scale<=0||(!num(value)&&!num(targetShare)))return null;
+ const w=v=>Math.min(100,Math.max(0,v/scale*100)),share=num(value)?value/total*100:null,costShare=num(cost)?cost/total*100:null;
+ return {share,costShare,targetShare:num(targetShare)?targetShare:null,fill:share===null?0:w(share),mark:costShare===null?null:w(costShare),target:num(targetShare)?w(targetShare):null};
 }
+// BM targets are shares of the BM holdings; on the portfolio bar they become target × (BM value ÷
+// portfolio value): where the stock would sit if the BM part matched its targets.
+export function bmTargetShare(target,bmValue,total){return num(target)&&num(bmValue)&&num(total)&&total>0?target*bmValue/total:null;}

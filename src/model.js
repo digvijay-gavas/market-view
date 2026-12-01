@@ -70,7 +70,7 @@ export function buildPortfolio(snapshots, dividendSnapshots = [], account = '', 
   });
   const positions = [...grouped.values()].map(g => {
     const value=total(g.rows.map(r=>r.value)),cost=total(g.rows.map(r=>r.cost));
-    return {key:g.key,name:g.name,quantity:total(g.rows.map(r=>r.quantity)),value,cost,pnl:numeric(value)&&numeric(cost)?value-cost:null,accounts:[...new Set(g.rows.map(r=>r.account))]};
+    return {key:g.key,name:g.name,quantity:total(g.rows.map(r=>r.quantity)),value,cost,pnl:numeric(value)&&numeric(cost)?value-cost:null,accounts:[...new Set(g.rows.map(r=>r.account))],byAccount:g.rows.map(r=>({account:r.account,quantity:r.quantity,cost:r.cost,value:r.value}))};
   }).sort((a,b)=>(b.value??-Infinity)-(a.value??-Infinity));
   // User treats this specific ETF as their cash reserve; do not classify other liquid funds by fuzzy names.
   const isCash=p=>p.key==='zerodha-nifty-d-rate-liquid-etf'||p.key.trim().toUpperCase()==='LIQUIDCASE'||p.name.trim().toUpperCase()==='LIQUIDCASE';

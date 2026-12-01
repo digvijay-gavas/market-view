@@ -4,7 +4,7 @@ import {oauthConfig,PRICE_PROXY_URL} from './config.js';
 import {LivePrices,LIVE_MODES,applyQuotes,holdingItems} from './live-prices.js';
 import {PriceLog} from './price-log.js';
 import {HISTORY_FILE,validHistory,historySeries,chartGeometry} from './history.js';
-import {TRENDS_FILE,validTrends,dmaGap,trendGeometry,holdingBar} from './trends.js';
+import {TRENDS_FILE,validTrends,dmaGap,trendGeometry,holdingBar,bmTargetShare} from './trends.js';
 import {raceScale,raceProgress,shortAgo,accountColors,donutSlices} from './charts.js';
 import {decryptClientId,rememberUnlock,restoreUnlock,touchUnlock,forgetUnlock} from './pin.js';
 import {RefreshSchedule} from './refresh.js';
@@ -309,6 +309,7 @@ function render() {
   renderDetails();
   renderPositions();
 }
+let openHolding=null;
 function renderPositions(){
  if(!store)return;const p=current(),query=$('search').value;
  const rows=bmRows(p,bmFilter,query);$('positions').replaceChildren();
@@ -316,49 +317,81 @@ function renderPositions(){
  for(const [filter,label,count]of [['all','All holdings',p.positions.length],['bm','BM',p.bm.matched+pending||0],['missing','Not held',p.accounts.length?missing:0],['removed','Removed',removed]]){
   const b=$('filter-'+filter);b.textContent=label+' '+count;b.setAttribute('aria-pressed',String(bmFilter===filter));
  }
- const labels=['Quantity','Invested','Value','Unrealised','Return','Portfolio %','BM target','BM current','BM diff.','200 DMA'];
- const total=p.value,scale=Math.max(...p.positions.map(r=>Math.max(numeric(r.value)?r.value:0,numeric(r.cost)?r.cost:0)))/(numeric(total)&&total>0?total:1)*100*1.06;
+ const labels=['Quantity','Invested','Value','Unrealised','Return','Portfolio %','200 DMA'];
+ const total=p.value,bmValue=p.positions.filter(r=>r.bmState==='member'&&numeric(r.value)).reduce((a,r)=>a+r.value,0)||null;
+ const target=r=>bmTargetShare(r.bmTarget,bmValue,total);
+ const scale=Math.max(...[...p.positions,...rows].map(r=>Math.max(numeric(r.value)?r.value:0,numeric(r.cost)?r.cost:0)/(numeric(total)&&total>0?total:1)*100),...rows.map(r=>target(r)||0))*1.06;
  for(const r of rows){
-  const tr=document.createElement('tr');tr.className='holding-row '+r.bmState;
-  const name=text('td','','holding-name');name.append(text('strong',r.name));
+  const tr=document.createElement('tr'),open=openHolding===r.key;tr.className='holding-row '+r.bmState+(open?' open':'');
+  tr.tabIndex=0;tr.setAttribute('aria-expanded',String(open));
+  const name=text('td','','holding-name'),title=text('div','','holding-title');title.append(text('strong',r.name));
   if(r.bmState!=='other'){
    const label={member:'BM',missing:'Not held',unresolved:'Match unclear',removed:'Removed from BM'}[r.bmState];
-   name.append(text('span',label,'bm-badge '+r.bmState));
+   title.append(text('span',label,'bm-badge '+r.bmState));
   }
-  name.append(text('small',r.bmState==='unresolved'?'Needs an exact instrument match':r.placeholder?'Not held in selected accounts':r.accounts.join(' · '),'fine'));
+  name.append(title,text('small',r.bmState==='unresolved'?'Needs an exact instrument match':r.placeholder?'Not held in selected accounts':r.accounts.join(' · '),'fine'));
   if(r.removedSince)name.append(text('small','Absent from BM since '+r.removedSince.slice(0,10),'fine'));
   tr.append(name);
-  const share=n=>numeric(n)?n.toFixed(1)+'%':'—';
-  const values=[number(r.quantity),r.placeholder?'—':money(r.cost),r.placeholder?'—':money(r.value),r.placeholder?'—':money(r.pnl),pct(r.returnPct),share(r.weight),share(r.bmTarget),share(r.bmWeight),numeric(r.bmDrift)?`${r.bmDrift>=0?'+':''}${r.bmDrift.toFixed(1)} pp`:'—'];
-  for(const [i,v]of values.entries()){const cell=text('td',v,i===3||i===4?(r.pnl<0?'loss':'gain'):'');cell.dataset.label=labels[i];if(i===5&&!r.placeholder)weightBar(cell,r,total,scale);tr.append(cell);}
-  const trend=text('td','','trend-cell');trend.dataset.label=labels[9];if(!r.placeholder)trendChart(trend,r);tr.append(trend);
+  const values=[number(r.quantity),r.placeholder?'—':money(r.cost),r.placeholder?'—':money(r.value),r.placeholder?'—':money(r.pnl),pct(r.returnPct),numeric(r.weight)?r.weight.toFixed(1)+'%':'—'];
+  for(const [i,v]of values.entries()){const cell=text('td',v,i===3||i===4?(r.pnl<0?'loss':'gain'):'');cell.dataset.label=labels[i];if(i===5)weightBar(cell,r,total,scale,target(r));tr.append(cell);}
+  const trend=text('td','','trend-cell');trend.dataset.label=labels[6];if(!r.placeholder)trendChart(trend,r);tr.append(trend);
+  const toggle=()=>{openHolding=open?null:r.key;renderPositions();const again=[...$('positions').querySelectorAll('.holding-row')].find(x=>x.dataset.key===r.key);again?.focus({preventScroll:true});};
+  tr.dataset.key=r.key;tr.addEventListener('click',toggle);tr.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle();}});
   $('positions').append(tr);
+  if(open)$('positions').append(holdingDetail(r,p,total,target(r)));
  }
- if(!rows.length){const tr=document.createElement('tr'),td=text('td',!p.accounts.length?'Choose one or more accounts.':bmFilter==='removed'&&!p.bm.historyAvailable?'Removal history unavailable. Publish an older BM capture to identify removed holdings.':'No matching entries.');td.colSpan=11;tr.append(td);$('positions').append(tr);}
+ if(!rows.length){const tr=document.createElement('tr'),td=text('td',!p.accounts.length?'Choose one or more accounts.':bmFilter==='removed'&&!p.bm.historyAvailable?'Removal history unavailable. Publish an older BM capture to identify removed holdings.':'No matching entries.');td.colSpan=8;tr.append(td);$('positions').append(tr);}
  $('holdings-title').textContent=bmFilter==='all'?'Holdings · '+p.positions.length:'BM · '+rows.length;
- $('bm-note').textContent=p.bm.available?`BM rebalance ${p.bm.asOf||'unknown'} · saved ${stamp(p.bm.capturedAt)}. Targets cover the full current BM lineup. Current % uses BM holdings only. ${p.bm.historyAvailable?'Removed badges use saved membership history.':'No older BM capture: removals cannot be identified.'}`:p.bm.reason;
- $('table-note').textContent=`${rows.length} entries · Not-held placeholders never affect portfolio totals. Difference = current − target (percentage points).`;
+ $('bm-note').textContent=p.bm.available?`BM rebalance ${p.bm.asOf||'unknown'} · saved ${stamp(p.bm.capturedAt)}. Dotted line: the BM target as a share of the whole portfolio. ${p.bm.historyAvailable?'Removed badges use saved membership history.':'No older BM capture: removals cannot be identified.'}`:p.bm.reason;
+ $('table-note').textContent=`${rows.length} entries · Click a holding for details. Not-held placeholders never affect portfolio totals.`;
 }
 // Portfolio share bar: fill = current value's share, gold line = the share at the average buying
-// price (invested ÷ portfolio value). Green beyond the line is gain, red stripes short of it loss.
-function weightBar(cell,r,total,scale){
- const b=holdingBar(r.value,r.cost,total,scale);if(!b)return;
+// price (invested ÷ portfolio value), dotted line = BM target. Green beyond the gold line is gain,
+// red stripes short of it loss.
+function weightBar(cell,r,total,scale,targetShare){
+ const b=holdingBar(r.placeholder?null:r.value,r.placeholder?null:r.cost,total,scale,targetShare);if(!b)return;
  const track=text('span','','hbar'),base=text('i','','hbar-fill');base.style.width=(b.mark===null?b.fill:Math.min(b.fill,b.mark)).toFixed(1)+'%';track.append(base);
- if(b.mark!==null){
+ if(b.mark!==null&&b.share!==null){
   const lo=Math.min(b.fill,b.mark),hi=Math.max(b.fill,b.mark),seg=text('i','',b.fill>=b.mark?'hbar-gain':'hbar-loss');seg.style.left=lo.toFixed(1)+'%';seg.style.width=(hi-lo).toFixed(1)+'%';
   const mark=text('i','','hbar-cost');mark.style.left=b.mark.toFixed(1)+'%';track.append(seg,mark);
  }
- track.title=`${b.share.toFixed(2)}% of portfolio value${b.costShare===null?'':` · ${b.costShare.toFixed(2)}% at average buying price`}`;cell.append(track);
+ if(b.target!==null){const t=text('i','','bm-target');t.style.left=b.target.toFixed(1)+'%';track.append(t);}
+ track.title=[b.share!==null&&b.share.toFixed(2)+'% of portfolio value',b.costShare!==null&&b.costShare.toFixed(2)+'% at average buying price',b.targetShare!==null&&b.targetShare.toFixed(2)+'% at BM target'].filter(Boolean).join(' · ');cell.append(track);
+}
+const svgEl=(name,attrs)=>{const el=document.createElementNS('http://www.w3.org/2000/svg',name);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);return el;};
+function trendSvg(t,width,height){
+ const g=trendGeometry(t.points,{width,height}),svg=svgEl('svg',{viewBox:`0 0 ${width} ${height}`,class:'trend-svg','aria-hidden':'true'});
+ for(const [d,cls] of [[g.dma,'trend-dma'],[g.close,'trend-close']])if(d)svg.append(svgEl('path',{d,class:cls}));
+ return svg;
 }
 // Mini chart: ~6 months of daily closes with the 200-day moving average; % = price vs. that average.
 function trendChart(cell,r){
  const t=trends?.stocks.get(r.key);if(!t){cell.append(text('span',trends?'No price history':'—','fine'));return;}
- const g=trendGeometry(t.points),ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
- svg.setAttribute('viewBox','0 0 96 28');svg.setAttribute('class','trend-svg');svg.setAttribute('aria-hidden','true');
- for(const [d,cls] of [[g.dma,'trend-dma'],[g.close,'trend-close']]){if(!d)continue;const path=document.createElementNS(ns,'path');path.setAttribute('d',d);path.setAttribute('class',cls);svg.append(path);}
  const price=numeric(r.value)&&r.quantity>0?r.value/r.quantity:null,gap=dmaGap(t,price),last=t.points.at(-1);
  cell.title=`${r.name}: closes ${t.points[0][0]} to ${last[0]}${numeric(last[2])?' · 200 DMA ₹'+last[2].toFixed(2):' · not enough days for a 200 DMA'}`;
- cell.append(svg,text('small',numeric(gap)?(gap>=0?'+':'')+gap.toFixed(1)+'% vs 200D':'200D n/a',numeric(gap)?(gap<0?'loss':'gain'):'fine'));
+ cell.append(trendSvg(t,96,28),text('small',numeric(gap)?(gap>=0?'+':'')+gap.toFixed(1)+'% vs 200D':'200D n/a',numeric(gap)?(gap<0?'loss':'gain'):'fine'));
+}
+// Detail panel under an opened holding: prices, shares of the portfolio, BM figures, a per-account
+// split and a larger 200 DMA chart.
+function holdingDetail(r,p,total,targetShare){
+ const tr=document.createElement('tr');tr.className='holding-detail';const td=text('td');td.colSpan=8;tr.append(td);
+ const per=(v,q)=>numeric(v)&&numeric(q)&&q>0?v/q:null,avg=per(r.cost,r.quantity),price=per(r.value,r.quantity);
+ const share=v=>numeric(v)?v.toFixed(2)+'%':'—',rupees=v=>numeric(v)?'₹'+v.toLocaleString('en-IN',{maximumFractionDigits:2}):'—';
+ const facts=[['Average buy price',rupees(avg)],['Price now',rupees(price)+(numeric(avg)&&numeric(price)?` (${pct((price/avg-1)*100)})`:'')],
+  ['Portfolio share',share(r.weight)],['At average buy price',share(numeric(r.cost)&&numeric(total)&&total>0?r.cost/total*100:null)]];
+ if(r.bmState!=='other')facts.push(['BM target',share(r.bmTarget)+(numeric(targetShare)?` · ${targetShare.toFixed(2)}% of portfolio`:'')],['BM current',share(r.bmWeight)],['BM difference',numeric(r.bmDrift)?`${r.bmDrift>=0?'+':''}${r.bmDrift.toFixed(2)} pp`:'—']);
+ const t=trends?.stocks.get(r.key),last=t?.points.at(-1);
+ if(t){const closes=t.points.map(x=>x[1]);facts.push(['200 DMA',numeric(last[2])?rupees(last[2]):'Not enough days'],['6-month range',rupees(Math.min(...closes))+' – '+rupees(Math.max(...closes))]);}
+ const grid=text('dl','','detail-facts');for(const [k,v] of facts){const d=text('div');d.append(text('dt',k),text('dd',v));grid.append(d);}
+ const box=text('div','','detail-body');box.append(grid);
+ if(t){const chart=text('figure','','detail-chart');chart.append(trendSvg(t,320,90),text('figcaption',`Daily closes ${t.points[0][0]} to ${last[0]} · dashed: 200-day average`,'fine'));box.append(chart);}
+ if(r.byAccount?.length>1||r.byAccount?.length===1&&p.accounts.length>1){
+  const table=text('table','','detail-accounts'),head=document.createElement('tr');for(const h of ['Account','Quantity','Invested','Value','Return'])head.append(text('th',h));table.append(head);
+  for(const a of r.byAccount){const row=document.createElement('tr'),ret=numeric(a.value)&&numeric(a.cost)&&a.cost>0?(a.value/a.cost-1)*100:null;
+   for(const [v,cls] of [[a.account,''],[number(a.quantity),''],[money(a.cost),''],[money(a.value),''],[pct(ret),numeric(ret)?(ret<0?'loss':'gain'):'']])row.append(text('td',v,cls));table.append(row);}
+  box.append(table);
+ }
+ td.append(box);return tr;
 }
 for(const filter of ['all','bm','missing','removed'])$('filter-'+filter).addEventListener('click',()=>{bmFilter=filter;renderPositions();});
 
