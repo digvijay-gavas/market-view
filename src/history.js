@@ -31,15 +31,17 @@ export function historySeries(doc,accounts,metric='multiple'){
 }
 // Chart geometry in a fixed viewBox; the caller turns it into SVG and handles hover.
 // `base` is the reference line: 1 for the multiple (break-even), 0 for XIRR.
-export function chartGeometry(points,{width=640,height=200,pad={l:44,r:12,t:12,b:24},base=0}={}){
+// `others`: extra series on the same dates/scale (e.g. Nifty 50), returned as `series` paths.
+export function chartGeometry(points,{width=640,height=200,pad={l:44,r:12,t:12,b:24},base=0,others=[]}={}){
  if(points.length<2)return null;
- const values=points.map(p=>p.value);let lo=Math.min(base,...values),hi=Math.max(base,...values);
+ const values=[...points,...others.flat()].map(p=>p.value).filter(num);let lo=Math.min(base,...values),hi=Math.max(base,...values);
  const span=hi-lo||1;lo-=span*0.08;hi+=span*0.08;
  const step=niceStep((hi-lo)/4),ticks=[];for(let t=Math.ceil(lo/step)*step;t<=hi+1e-9;t+=step)ticks.push(Math.round(t*1e4)/1e4);
  const t0=Date.parse(points[0].date),t1=Date.parse(points.at(-1).date);
  const x=d=>pad.l+(Date.parse(d)-t0)/(t1-t0||1)*(width-pad.l-pad.r),y=v=>pad.t+(hi-v)/(hi-lo)*(height-pad.t-pad.b);
  const xy=points.map(p=>[x(p.date),y(p.value)]);
- return {width,height,pad,ticks:ticks.map(v=>({v,y:y(v),base:Math.abs(v-base)<1e-9})),zero:y(base),xy,path:'M'+xy.map(([a,b])=>a.toFixed(1)+','+b.toFixed(1)).join('L'),
+ const series=others.map(list=>{const pts=list.filter(p=>num(p.value)).map(p=>[x(p.date),y(p.value)]);return {xy:pts,path:pts.length>1?'M'+pts.map(([a,b])=>a.toFixed(1)+','+b.toFixed(1)).join('L'):''};});
+ return {width,height,pad,series,ticks:ticks.map(v=>({v,y:y(v),base:Math.abs(v-base)<1e-9})),zero:y(base),xy,path:'M'+xy.map(([a,b])=>a.toFixed(1)+','+b.toFixed(1)).join('L'),
   months:monthTicks(points[0].date,points.at(-1).date).map(d=>({d,x:x(d)}))};
 }
 function niceStep(raw){const p=10**Math.floor(Math.log10(raw)),n=raw/p;return (n<=1?1:n<=2?2:n<=5?5:10)*p;}
@@ -47,4 +49,26 @@ function monthTicks(from,to){
  const out=[];let [y,m]=from.split('-').map(Number);m++;if(m>12){m=1;y++;}
  for(;;){const d=y+'-'+String(m).padStart(2,'0')+'-01';if(d>to)break;out.push(d);m++;if(m>12){m=1;y++;}}
  return out;
+}
+
+// Time ranges for the chart; a range is offered only when the history is longer than it.
+export const RANGES=[['1M',30],['3M',91],['6M',182],['1Y',365],['All',null]];
+export function rangeStart(points,days){
+ if(!points.length||!days)return points[0]?.date;
+ const from=new Date(Date.parse(points.at(-1).date)-days*86400000).toISOString().slice(0,10);
+ return points.find(p=>p.date>=from)?.date;
+}
+export function availableRanges(points){
+ if(points.length<2)return ['All'];const span=(Date.parse(points.at(-1).date)-Date.parse(points[0].date))/86400000;
+ return RANGES.filter(([,d])=>d===null||span>d).map(([k])=>k);
+}
+// Benchmark (Nifty 50) rebased to 1.00 on the first charted day: the close on or before each date
+// divided by the close on or before the first date.
+export function benchmarkSeries(doc,dates){
+ const closes=(doc?.benchmark?.closes||[]).filter(c=>Array.isArray(c)&&DAY.test(c[0])&&num(c[1])&&c[1]>0).sort((a,b)=>a[0].localeCompare(b[0]));
+ if(!closes.length||!dates.length)return [];
+ let i=0,cur=null;const at=d=>{while(i<closes.length&&closes[i][0]<=d){cur=closes[i][1];i++;}return cur;};
+ const raw=dates.map(d=>({date:d,close:at(d)})),base=raw[0].close;
+ if(!num(base))return [];
+ return raw.map(r=>({date:r.date,value:num(r.close)?r.close/base:null,close:r.close}));
 }

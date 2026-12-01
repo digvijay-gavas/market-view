@@ -125,10 +125,6 @@
  .stock-list .holding-row td{display:block;min-width:0;padding:0;border:0;white-space:normal;text-align:left;font-size:13px;overflow-wrap:anywhere}.stock-list .holding-row .holding-name{grid-column:1/-1}.stock-list .holding-name strong{font-size:14px}.stock-list .holding-name small{font-size:10px;margin-top:4px}
  .holding-row td:not(:first-child)::before{content:attr(data-label);display:block;color:var(--muted);font-size:9px;margin-bottom:4px}.stock-list .holding-row td:nth-child(3),.stock-list .holding-row td:nth-child(6){display:none}
  .stock-list .holding-row td:nth-child(7){grid-column:span 2}
- .stock-list .holding-row.open{border-bottom-left-radius:0;border-bottom-right-radius:0;margin-bottom:0;border-bottom-style:dashed}
- .stock-list .holding-detail{display:block;border:1px solid var(--line);border-top:0;border-radius:0 0 9px 9px;padding:0 12px 12px;margin-bottom:10px}.stock-list .holding-detail>td{display:block;padding:0;border:0}
- .stock-list .detail-accounts{display:table;font-size:11px}.stock-list .detail-accounts th,.stock-list .detail-accounts td{padding:4px 6px 4px 0;white-space:nowrap}.stock-list .detail-accounts th:nth-child(3),.stock-list .detail-accounts td:nth-child(3){display:none}
- .stock-list .detail-body{grid-template-columns:minmax(0,1fr);gap:12px}.stock-list .detail-body>*{min-width:0}.stock-list .detail-accounts{width:100%;table-layout:fixed}.stock-list .detail-accounts th:first-child,.stock-list .detail-accounts td:first-child{width:28%;overflow:hidden;text-overflow:ellipsis}.stock-list .detail-facts{grid-template-columns:repeat(2,minmax(0,1fr))}.stock-list .detail-facts dd{font-size:12px}
   #bm-note{max-height:42px;font-size:9px}#table-note{font-size:9px;line-height:12px}.positions>.section-head{flex-wrap:wrap}.positions .section-head input{width:100%;max-width:100%}
 }
 
@@ -215,9 +211,9 @@
 .bm-missing .bm-name{color:var(--muted)}
 .bm-track{position:relative;height:10px;background:#20272a;border-radius:4px}
 .bm-bar{position:absolute;left:0;top:0;bottom:0;background:var(--accent);border-radius:0 4px 4px 0}
-/* BM target: one dotted, faint line style wherever a target is drawn (Data BM card, Holdings bar). */
-.bm-target{position:absolute;top:-4px;bottom:-4px;width:0;margin-left:-1px;border-left:2px dotted #e6ecf0b3}
-.bm-key-target{display:inline-block;width:0;height:12px;border-left:2px dotted #e6ecf0b3}
+/* BM target: one solid, faint line style wherever a target is drawn (Data BM card, Holdings bar). */
+.bm-target{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;background:#e6ecf099;border-radius:1px}
+.bm-key-target{display:inline-block;width:2px;height:12px;background:#e6ecf099;border-radius:1px}
 .bm-num{text-align:right;font-variant-numeric:tabular-nums}
 /* Holdings: portfolio share bar with the average-buying-price line, and the 200 DMA mini chart. */
 .hbar{position:relative;display:block;height:7px;margin-top:6px;min-width:84px;background:#20272a;border-radius:4px}
@@ -233,8 +229,11 @@
 .trend-cell small{display:block;font-size:10px;margin-top:2px;white-space:nowrap}
 .holding-title{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}.holding-title .bm-badge{margin:0}
 .holding-row{cursor:pointer}.holding-row:hover>td{background:#ffffff05}.holding-row:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.holding-row.open>td{background:#ffffff08}
-.holding-detail>td{background:#ffffff05;padding:4px 16px 16px;cursor:default}
+.holding-dialog{width:min(860px,calc(100vw - 32px));max-height:calc(100dvh - 48px);overflow:auto;padding:20px;color:var(--text);border:1px solid var(--line)}
+.holding-dialog::backdrop{background:#0009}
+.holding-dialog-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px}.holding-dialog h3{margin:0;font-size:20px}.holding-dialog-top p{margin:4px 0 0}
+.detail-summary{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:12px}.detail-summary div{display:grid;gap:2px}.detail-summary strong{font-size:15px;font-variant-numeric:tabular-nums}
+.detail-bar{margin:0 0 16px}.detail-bar .hbar{height:10px}
 .detail-body{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px 24px;align-items:start}
 .detail-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 16px;margin:0}
 .detail-facts dt{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}.detail-facts dd{margin:2px 0 0;font-size:13px;font-variant-numeric:tabular-nums}
@@ -271,10 +270,13 @@
 /* Overview history chart (return on invested / XIRR over time). */
 .history-card{display:flex;flex-direction:column;gap:8px;max-height:none!important}
 .history-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.history-head h3{margin:0 0 2px!important}.history-head .fine{margin:0}
-.history-chart{position:relative;min-height:120px}.history-svg{display:block;width:100%;height:auto;touch-action:pan-y}
+.history-chart{position:relative;flex:1 1 0;min-height:150px}.history-svg{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:pan-y}
 .h-grid{stroke:#ffffff14;stroke-width:1}.h-zero{stroke:#ffffff40;stroke-width:1}
 .h-axis{fill:var(--muted);font-size:10px}
 .h-line{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;stroke:#3987e5}
+.h-bench{fill:none;stroke-width:1.5;stroke-linejoin:round;stroke:#e3b04b;opacity:.9}.h-bdot{fill:#e3b04b;stroke:var(--panel);stroke-width:2}
+.history-controls{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 6px}
+.race-key.h-key-line{height:3px;background:#3987e5}.race-key.h-key-bench{height:3px;background:#e3b04b}
 .h-cross{stroke:#ffffff55;stroke-width:1}.h-dot{fill:#3987e5;stroke:var(--panel);stroke-width:2}
 .history-tip{position:absolute;top:0;width:170px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-size:11px;line-height:15px;pointer-events:none}
 #history-note{margin:0}
@@ -286,3 +288,9 @@
 #view-about{overflow-y:auto}#view-about>.card{flex:none}
 .status-card h3{margin:0 0 4px}
 @media(max-width:640px){.status-list{grid-template-columns:1fr;gap:2px}.status-list dd{margin-bottom:8px;font-size:12px}}
+@media(max-width:700px){
+ .holding-dialog{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0;padding:16px}.detail-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .detail-accounts{font-size:11px}.holding-dialog .detail-accounts th,.holding-dialog .detail-accounts td{padding:4px 6px 4px 0;white-space:nowrap}.holding-dialog .detail-accounts th:nth-child(3),.holding-dialog .detail-accounts td:nth-child(3){display:none}
+ .holding-dialog .detail-body{grid-template-columns:minmax(0,1fr);gap:12px}.holding-dialog .detail-body>*{min-width:0}.holding-dialog .detail-accounts{width:100%;table-layout:fixed}.holding-dialog .detail-accounts th:first-child,.holding-dialog .detail-accounts td:first-child{width:28%;overflow:hidden;text-overflow:ellipsis}.holding-dialog .detail-facts{grid-template-columns:repeat(2,minmax(0,1fr))}.holding-dialog .detail-facts dd{font-size:12px}
+ .history-chart{min-height:210px}
+}

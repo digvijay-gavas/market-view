@@ -3,7 +3,7 @@ import {DriveDashboardCache,READ_SCOPE,CACHE_SCOPE,makeDriveCache,cacheAge,reuse
 import {oauthConfig,PRICE_PROXY_URL} from './config.js';
 import {LivePrices,LIVE_MODES,applyQuotes,holdingItems} from './live-prices.js';
 import {PriceLog} from './price-log.js';
-import {HISTORY_FILE,validHistory,historySeries,chartGeometry} from './history.js';
+import {HISTORY_FILE,validHistory,historySeries,chartGeometry,RANGES,rangeStart,availableRanges,benchmarkSeries} from './history.js';
 import {TRENDS_FILE,validTrends,dmaGap,trendGeometry,holdingBar,bmTargetShare} from './trends.js';
 import {raceScale,raceProgress,shortAgo,accountColors,donutSlices} from './charts.js';
 import {decryptClientId,rememberUnlock,restoreUnlock,touchUnlock,forgetUnlock} from './pin.js';
@@ -227,7 +227,7 @@ function bar(container,name,value,share,colour='') {
 const calculations=new WeakMap();
 function current(){const liveSnaps=liveSnapshots(),owner=liveSnaps||store;let accounts=calculations.get(owner);if(!accounts){accounts=new Map();calculations.set(owner,accounts);}const key=JSON.stringify(selectedAccounts);if(!accounts.has(key))accounts.set(key,buildPortfolio(liveSnaps||store.snapshots,store.dividends,selectedAccounts??'',store.reports||[],store.smallcases||[]));return accounts.get(key);}
 // Overview history (written daily by the collector). Loaded once per folder, after the dashboard.
-let history=null,historyRoot=null,historyMetric='multiple',trends=null;
+let history=null,historyRoot=null,historyMetric='multiple',historyRange='All',trends=null;
 async function loadHistory(force=false){
  const rootId=store?.root?.id;if(!rootId||!cloudCache||(!force&&historyRoot===rootId))return;historyRoot=rootId;
  try{
@@ -246,28 +246,40 @@ function renderHistory(){
  const isX=historyMetric==='xirr',fmt=v=>isX?signedPct(v):v.toFixed(3)+'×';
  $('history-title').textContent=isX?'XIRR over time':'Current value ÷ invested';
  if(!history){box.replaceChildren();$('history-sub').textContent='';$('history-note').textContent=historyRoot?'No history yet. The collector builds it after each daily capture.':'Loading history…';return;}
- const s=historySeries(history,selectedAccounts,historyMetric),w=Math.max(280,Math.round(box.clientWidth||640)),g=chartGeometry(s.points,{base:isX?0:1,width:w,height:Math.round(Math.min(220,Math.max(150,w*0.42)))});
- if(!g){box.replaceChildren();$('history-sub').textContent='';$('history-note').textContent=s.reason||'Not enough history yet.';return;}
+ const all=historySeries(history,selectedAccounts,historyMetric),ranges=availableRanges(all.points);if(!ranges.includes(historyRange))historyRange='All';
+ // The chosen range sets the start; Nifty 50 is rebased to 1.00× on that first charted day.
+ const start=rangeStart(all.points,RANGES.find(([k])=>k===historyRange)?.[1]),s={...all,points:all.points.filter(p=>p.date>=start)};
+ const range=$('history-range');range.replaceChildren(...ranges.map(k=>{const b=text('button',k);b.type='button';b.setAttribute('role','radio');b.dataset.range=k;b.setAttribute('aria-checked',String(k===historyRange));return b;}));range.hidden=ranges.length<2;
+ const bench=isX?[]:benchmarkSeries(history,s.points.map(p=>p.date)),benchLast=bench.at(-1);
+ const w=Math.max(280,Math.round(box.clientWidth||640)),g=chartGeometry(s.points,{base:isX?0:1,width:w,height:Math.max(150,Math.round(box.clientHeight||Math.min(220,w*0.42))),others:bench.length?[bench]:[]});
+ const legend=$('history-legend');legend.replaceChildren();
+ if(bench.length)for(const [cls,label] of [['h-key-line','Value ÷ invested'],['h-key-bench','Nifty 50 (1.00× on '+day(s.points[0].date)+')']]){const sp=text('span');sp.append(text('i','','race-key '+cls),label);legend.append(sp);}
+ if(!g){box.replaceChildren();$('history-sub').textContent='';$('history-note').textContent=all.reason||'Not enough history yet.';return;}
  const last=s.points.at(-1);
- $('history-sub').textContent=fmt(last.value)+' on '+day(last.date)+' · since '+day(s.since);
+ $('history-sub').textContent=fmt(last.value)+' on '+day(last.date)+' · since '+day(s.points[0].date)+(numeric(benchLast?.value)?' · Nifty 50 '+signedPct((benchLast.value-1)*100):'');
  const NS='http://www.w3.org/2000/svg',el=(name,attrs,text)=>{const e=document.createElementNS(NS,name);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);if(text!=null)e.textContent=text;return e;};
  const svg=el('svg',{viewBox:`0 0 ${g.width} ${g.height}`,class:'history-svg',role:'img','aria-label':$('history-title').textContent+': '+$('history-sub').textContent});
  for(const t of g.ticks){svg.append(el('line',{x1:g.pad.l,x2:g.width-g.pad.r,y1:t.y,y2:t.y,class:t.base?'h-zero':'h-grid'}),el('text',{x:g.pad.l-6,y:t.y+3,class:'h-axis','text-anchor':'end'},isX?(t.v>0?'+':'')+t.v+'%':t.v.toFixed(2)+'×'));}
  for(const m of g.months)svg.append(el('text',{x:m.x,y:g.height-6,class:'h-axis','text-anchor':'middle'},new Date(m.d+'T00:00:00Z').toLocaleString('en-IN',{month:'short',timeZone:'UTC'})));
+ if(g.series[0]?.path)svg.append(el('path',{d:g.series[0].path,class:'h-bench'}));
  svg.append(el('path',{d:g.path,class:'h-line'}));
- const cross=el('line',{class:'h-cross',y1:g.pad.t,y2:g.height-g.pad.b,visibility:'hidden'}),dot=el('circle',{r:4,class:'h-dot',visibility:'hidden'});svg.append(cross,dot);
+ const cross=el('line',{class:'h-cross',y1:g.pad.t,y2:g.height-g.pad.b,visibility:'hidden'}),dot=el('circle',{r:4,class:'h-dot',visibility:'hidden'}),bdot=el('circle',{r:3.5,class:'h-bdot',visibility:'hidden'});svg.append(cross,bdot,dot);
  const tip=document.createElement('div');tip.className='history-tip';tip.hidden=true;
  const move=event=>{
   const r=svg.getBoundingClientRect(),x=(event.clientX-r.left)/r.width*g.width;let i=0;for(let k=1;k<g.xy.length;k++)if(Math.abs(g.xy[k][0]-x)<Math.abs(g.xy[i][0]-x))i=k;
   const [px,py]=g.xy[i],p=s.points[i];for(const [k,v] of [['x1',px],['x2',px]])cross.setAttribute(k,v);dot.setAttribute('cx',px);dot.setAttribute('cy',py);cross.setAttribute('visibility','visible');dot.setAttribute('visibility','visible');
-  tip.hidden=false;tip.textContent=day(p.date)+' · '+fmt(p.value)+(p.invested?' · '+money(p.current)+' of '+money(p.invested):'')+(p.coverage!=null&&p.coverage<0.95?' · '+Math.round(p.coverage*100)+'% of cost has lots':'');
+  const b=bench[i],bxy=numeric(b?.value)?g.series[0].xy[bench.slice(0,i+1).filter(x=>numeric(x.value)).length-1]:null;
+  if(bxy){bdot.setAttribute('cx',bxy[0]);bdot.setAttribute('cy',bxy[1]);bdot.setAttribute('visibility','visible');}else bdot.setAttribute('visibility','hidden');
+  tip.hidden=false;tip.textContent=day(p.date)+' · '+fmt(p.value)+(bxy?' · Nifty '+b.value.toFixed(3)+'×':'')+(p.invested?' · '+money(p.current)+' of '+money(p.invested):'')+(p.coverage!=null&&p.coverage<0.95?' · '+Math.round(p.coverage*100)+'% of cost has lots':'');
   tip.style.left=Math.min(Math.max(0,px/g.width*r.width-80),r.width-170)+'px';
  };
- svg.addEventListener('pointermove',move);svg.addEventListener('pointerdown',move);svg.addEventListener('pointerleave',()=>{tip.hidden=true;cross.setAttribute('visibility','hidden');dot.setAttribute('visibility','hidden');});
+ svg.addEventListener('pointermove',move);svg.addEventListener('pointerdown',move);svg.addEventListener('pointerleave',()=>{tip.hidden=true;for(const e of [cross,dot,bdot])e.setAttribute('visibility','hidden');});
  box.replaceChildren(svg,tip);
- $('history-note').textContent=historyMetric==='xirr'?'XIRR per day uses purchase lots bought by that day; holdings sold since have no lots and drop out.':"1.00× = break-even; below 1 is a loss, above 1 a gain. Each day values each account's latest capture at that day's closing price.";
+ $('history-note').textContent=historyMetric==='xirr'?'XIRR per day uses purchase lots bought by that day; holdings sold since have no lots and drop out.':"1.00× = break-even; below 1 is a loss, above 1 a gain. Each day values each account's latest capture at that day's closing price."+(bench.length?" Nifty 50 is its closing level ÷ the close on the range's first day; your line is not rebased.":'');
 }
-let historyWidth=0;addEventListener('resize',()=>{const w=$('history-chart').clientWidth;if(history&&Math.abs(w-historyWidth)>24){historyWidth=w;renderHistory();}});
+// The chart fills its box (the overview fits the screen), so redraw when the box changes size.
+let historySize='';new ResizeObserver(()=>{const b=$('history-chart'),k=Math.round(b.clientWidth/24)+'x'+Math.round(b.clientHeight/24);if(history&&k!==historySize){historySize=k;renderHistory();}}).observe($('history-chart'));
+$('history-range').addEventListener('click',event=>{const b=event.target.closest('[data-range]');if(!b)return;historyRange=b.dataset.range;renderHistory();});
 $('history-metric').addEventListener('click',event=>{const b=event.target.closest('[data-metric]');if(!b)return;historyMetric=b.dataset.metric;renderHistory();});
 function selectedSnapshots(){return store.snapshots.filter(s=>selectedAccounts===null||selectedAccounts.includes(s.partition));}
 function render() {
@@ -309,7 +321,7 @@ function render() {
   renderDetails();
   renderPositions();
 }
-let openHolding=null;
+let openHolding=null,holdingReturn=null;
 function renderPositions(){
  if(!store)return;const p=current(),query=$('search').value;
  const rows=bmRows(p,bmFilter,query);$('positions').replaceChildren();
@@ -322,8 +334,8 @@ function renderPositions(){
  const target=r=>bmTargetShare(r.bmTarget,bmValue,total);
  const scale=Math.max(...[...p.positions,...rows].map(r=>Math.max(numeric(r.value)?r.value:0,numeric(r.cost)?r.cost:0)/(numeric(total)&&total>0?total:1)*100),...rows.map(r=>target(r)||0))*1.06;
  for(const r of rows){
-  const tr=document.createElement('tr'),open=openHolding===r.key;tr.className='holding-row '+r.bmState+(open?' open':'');
-  tr.tabIndex=0;tr.setAttribute('aria-expanded',String(open));
+  const tr=document.createElement('tr');tr.className='holding-row '+r.bmState;
+  tr.tabIndex=0;tr.setAttribute('aria-haspopup','dialog');
   const name=text('td','','holding-name'),title=text('div','','holding-title');title.append(text('strong',r.name));
   if(r.bmState!=='other'){
    const label={member:'BM',missing:'Not held',unresolved:'Match unclear',removed:'Removed from BM'}[r.bmState];
@@ -335,14 +347,15 @@ function renderPositions(){
   const values=[number(r.quantity),r.placeholder?'—':money(r.cost),r.placeholder?'—':money(r.value),r.placeholder?'—':money(r.pnl),pct(r.returnPct),numeric(r.weight)?r.weight.toFixed(1)+'%':'—'];
   for(const [i,v]of values.entries()){const cell=text('td',v,i===3||i===4?(r.pnl<0?'loss':'gain'):'');cell.dataset.label=labels[i];if(i===5)weightBar(cell,r,total,scale,target(r));tr.append(cell);}
   const trend=text('td','','trend-cell');trend.dataset.label=labels[6];if(!r.placeholder)trendChart(trend,r);tr.append(trend);
-  const toggle=()=>{openHolding=open?null:r.key;renderPositions();const again=[...$('positions').querySelectorAll('.holding-row')].find(x=>x.dataset.key===r.key);again?.focus({preventScroll:true});};
-  tr.dataset.key=r.key;tr.addEventListener('click',toggle);tr.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle();}});
+  const show=()=>{openHolding=r.key;holdingReturn=tr;fillHoldingDialog(r,p,total,target(r));const d=$('holding-dialog');if(!d.open)d.showModal();};
+  tr.addEventListener('click',show);tr.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();show();}});
   $('positions').append(tr);
-  if(open)$('positions').append(holdingDetail(r,p,total,target(r)));
+  // Live prices re-render the table: keep an open detail card in step with it.
+  if(openHolding===r.key&&$('holding-dialog').open)fillHoldingDialog(r,p,total,target(r));
  }
  if(!rows.length){const tr=document.createElement('tr'),td=text('td',!p.accounts.length?'Choose one or more accounts.':bmFilter==='removed'&&!p.bm.historyAvailable?'Removal history unavailable. Publish an older BM capture to identify removed holdings.':'No matching entries.');td.colSpan=8;tr.append(td);$('positions').append(tr);}
  $('holdings-title').textContent=bmFilter==='all'?'Holdings · '+p.positions.length:'BM · '+rows.length;
- $('bm-note').textContent=p.bm.available?`BM rebalance ${p.bm.asOf||'unknown'} · saved ${stamp(p.bm.capturedAt)}. Dotted line: the BM target as a share of the whole portfolio. ${p.bm.historyAvailable?'Removed badges use saved membership history.':'No older BM capture: removals cannot be identified.'}`:p.bm.reason;
+ $('bm-note').textContent=p.bm.available?`BM rebalance ${p.bm.asOf||'unknown'} · saved ${stamp(p.bm.capturedAt)}. Faint white line: the BM target as a share of the whole portfolio. ${p.bm.historyAvailable?'Removed badges use saved membership history.':'No older BM capture: removals cannot be identified.'}`:p.bm.reason;
  $('table-note').textContent=`${rows.length} entries · Click a holding for details. Not-held placeholders never affect portfolio totals.`;
 }
 // Portfolio share bar: fill = current value's share, gold line = the share at the average buying
@@ -371,10 +384,14 @@ function trendChart(cell,r){
  cell.title=`${r.name}: closes ${t.points[0][0]} to ${last[0]}${numeric(last[2])?' · 200 DMA ₹'+last[2].toFixed(2):' · not enough days for a 200 DMA'}`;
  cell.append(trendSvg(t,96,28),text('small',numeric(gap)?(gap>=0?'+':'')+gap.toFixed(1)+'% vs 200D':'200D n/a',numeric(gap)?(gap<0?'loss':'gain'):'fine'));
 }
-// Detail panel under an opened holding: prices, shares of the portfolio, BM figures, a per-account
-// split and a larger 200 DMA chart.
-function holdingDetail(r,p,total,targetShare){
- const tr=document.createElement('tr');tr.className='holding-detail';const td=text('td');td.colSpan=8;tr.append(td);
+// Detail card for a holding (its own dialog): prices, shares of the portfolio, BM figures, a
+// larger 200 DMA chart and the per-account split.
+function fillHoldingDialog(r,p,total,targetShare){
+ const head=$('holding-dialog-head');head.replaceChildren();const title=text('div','','holding-title');title.append(text('h3',r.name));
+ if(r.bmState!=='other')title.append(text('span',{member:'BM',missing:'Not held',unresolved:'Match unclear',removed:'Removed from BM'}[r.bmState],'bm-badge '+r.bmState));
+ head.append(title,text('p',r.placeholder?'Not held in selected accounts':r.accounts.join(' · '),'fine'));
+ const summary=text('div','','detail-summary');for(const [k,v,cls] of [['Value',r.placeholder?'—':money(r.value),''],['Invested',r.placeholder?'—':money(r.cost),''],['Unrealised',r.placeholder?'—':money(r.pnl),r.pnl<0?'loss':'gain'],['Return',pct(r.returnPct),r.pnl<0?'loss':'gain'],['Quantity',number(r.quantity),'']]){const d=text('div');d.append(text('span',k,'fine'),text('strong',v,cls));summary.append(d);}
+ const bar=text('div','','detail-bar');weightBar(bar,r,total,Math.max(numeric(r.weight)?r.weight:0,numeric(r.cost)&&numeric(total)&&total>0?r.cost/total*100:0,targetShare||0)*1.15,targetShare);
  const per=(v,q)=>numeric(v)&&numeric(q)&&q>0?v/q:null,avg=per(r.cost,r.quantity),price=per(r.value,r.quantity);
  const share=v=>numeric(v)?v.toFixed(2)+'%':'—',rupees=v=>numeric(v)?'₹'+v.toLocaleString('en-IN',{maximumFractionDigits:2}):'—';
  const facts=[['Average buy price',rupees(avg)],['Price now',rupees(price)+(numeric(avg)&&numeric(price)?` (${pct((price/avg-1)*100)})`:'')],
@@ -391,8 +408,11 @@ function holdingDetail(r,p,total,targetShare){
    for(const [v,cls] of [[a.account,''],[number(a.quantity),''],[money(a.cost),''],[money(a.value),''],[pct(ret),numeric(ret)?(ret<0?'loss':'gain'):'']])row.append(text('td',v,cls));table.append(row);}
   box.append(table);
  }
- td.append(box);return tr;
+ $('holding-dialog-body').replaceChildren(summary,bar,box);
 }
+$('holding-dialog-close').addEventListener('click',()=>$('holding-dialog').close());
+$('holding-dialog').addEventListener('click',e=>{if(e.target===e.currentTarget)$('holding-dialog').close();});
+$('holding-dialog').addEventListener('close',()=>{openHolding=null;holdingReturn?.focus({preventScroll:true});});
 for(const filter of ['all','bm','missing','removed'])$('filter-'+filter).addEventListener('click',()=>{bmFilter=filter;renderPositions();});
 
 function showView(view,focus=false){

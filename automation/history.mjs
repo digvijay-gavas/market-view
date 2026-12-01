@@ -5,6 +5,7 @@
 import {openHoldingsXirr} from '../src/xirr.js';
 import {dmaSeries,TRENDS_FILE,DMA_WINDOW,TREND_KEEP} from '../src/trends.js';
 export const HISTORY_FILE='_market-view-history.json';
+export const BENCHMARK={name:'Nifty 50',ticker:'^NSEI'};
 const num=x=>typeof x==='number'&&Number.isFinite(x);
 export const istDate=iso=>new Date(Date.parse(iso)+330*60000).toISOString().slice(0,10);
 
@@ -52,7 +53,7 @@ export function buildTrends(closes,held,symbols={},now=new Date()){
 }
 // Yahoo daily closes keyed by IST date.
 export async function yahooCloses(m,{from,fetcher=fetch}={}){
- const ticker=m.symbol+(m.exchange==='BSE'?'.BO':'.NS'),period1=Math.floor(Date.parse(from+'T00:00:00Z')/1000)-7*86400,period2=Math.floor(Date.now()/1000)+86400;
+ const ticker=m.ticker||m.symbol+(m.exchange==='BSE'?'.BO':'.NS'),period1=Math.floor(Date.parse(from+'T00:00:00Z')/1000)-7*86400,period2=Math.floor(Date.now()/1000)+86400;
  const response=await fetcher('https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(ticker)+'?interval=1d&period1='+period1+'&period2='+period2,{headers:{Accept:'application/json','User-Agent':'MarketViewCollector/1.0'},signal:AbortSignal.timeout(20000)});
  if(!response.ok)throw new Error('HISTORY_HTTP_'+response.status);
  const r=(await response.json())?.chart?.result?.[0],ts=r?.timestamp||[],close=r?.indicators?.quote?.[0]?.close||[];
@@ -96,7 +97,9 @@ export async function compileHistory(publisher,{instruments={},fetcher=fetch,del
   await delay(250);
  }
  const history=buildHistory({captures,closes,reports:loaded.reports||[],to:istDate(now.toISOString())});
- const doc={...history,generatedAt:now.toISOString(),from,captures:captures.length,stocks:slugs.length,unpriced:missing};
+ // Nifty 50 closes for the overview chart's comparison line (the viewer rebases them).
+ let benchmark=null;try{const c=await yahooCloses({ticker:BENCHMARK.ticker},{from,fetcher});benchmark={...BENCHMARK,closes:[...c].sort((a,b)=>a[0].localeCompare(b[0]))};}catch{}
+ const doc={...history,benchmark,generatedAt:now.toISOString(),from,captures:captures.length,stocks:slugs.length,unpriced:missing};
  await store.jsonFile(HISTORY_FILE,store.rootId,doc);
  await store.jsonFile(TRENDS_FILE,store.rootId,buildTrends(closes,held,symbols,now));
  return {points:history.points.length,captures:captures.length,stocks:slugs.length,unpriced:missing.length,instruments:symbols};

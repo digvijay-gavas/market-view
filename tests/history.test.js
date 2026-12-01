@@ -32,3 +32,16 @@ test('series starts when every chosen account has data; XIRR only for all or one
  assert.equal(chartGeometry(all.points.slice(0,1)),null);
  assert.equal(validHistory({version:2,points:[]}),null);
 });
+test('Nifty line is rebased to 1.00 on the first charted day, using the last close on or before each day',async()=>{
+ const {benchmarkSeries,rangeStart,availableRanges,chartGeometry}=await import('../src/history.js');
+ const doc={benchmark:{closes:[['2026-10-02',100],['2026-10-05',110],['2026-10-07',121]]}};
+ const s=benchmarkSeries(doc,['2026-10-05','2026-10-06','2026-10-07']);
+ assert.deepEqual(s.map(p=>+p.value.toFixed(4)),[1,1,1.1],'holiday uses the previous close');
+ assert.equal(benchmarkSeries(doc,['2026-10-01'])[0]?.value,undefined,'no close yet: no line');
+ assert.deepEqual(benchmarkSeries({},['2026-10-05']),[]);
+ const pts=['2026-09-01','2026-10-15','2026-11-20','2026-12-01'].map((date,i)=>({date,value:1+i/100}));
+ assert.equal(rangeStart(pts,30),'2026-11-20');assert.equal(rangeStart(pts,null),'2026-09-01');
+ assert.deepEqual(availableRanges(pts),['1M','All'],'only ranges shorter than the history');
+ const g=chartGeometry(pts,{base:1,others:[pts.map(p=>({date:p.date,value:2}))]});
+ assert.ok(g.series[0].path.startsWith('M'));assert.ok(g.ticks.at(-1).v>=2,'scale covers the benchmark too');
+});
