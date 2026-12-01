@@ -5,7 +5,7 @@ import {readJSON,lock,validateConfig} from './worker.mjs';
 import {ist,marketOpen} from './schedule.mjs';
 import {validateProgressive} from '../src/progressive.js';
 import {queuedCapture,captureOperation} from './capture-operation.mjs';
-import {plannedExtras,acceptExtras,pnlIfChanged} from './extras.mjs';
+import {plannedExtras,acceptExtras,pnlIfChanged,noteQuantityChange} from './extras.mjs';
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const fail=code=>{throw new Error(code);};
 const same=(a,b)=>typeof a==='string'&&typeof b==='string'&&a.length===b.length&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
@@ -92,7 +92,7 @@ export class ExtensionBridge{
     // Exchange symbols are kept only when well-formed (they feed the live price lookup).
     for(const r of input.rows)if(r&&(!['NSE','BSE'].includes(r.exchange)||typeof r.symbol!=='string'||!/^[A-Z0-9&_.-]{1,24}$/.test(r.symbol))){delete r.exchange;delete r.symbol;}
     const rows=input.rows.map(r=>Object.fromEntries(fields.filter(k=>r[k]!==undefined).map(k=>[k,r[k]])));validateProgressive({dataset:'portfolio.positions',tables:{positions:rows}});
-    const extrasResult=await acceptExtras(ext,input.extras,ext.request.extras,now);
+    noteQuantityChange(ext,rows,now);const extrasResult=await acceptExtras(ext,input.extras,ext.request.extras,now);
     ext.capture={rows,capturedAt:new Date(captured).toISOString(),requestId:ext.request.id};ext.request=null;ext.manualRequestedAt=null;ext.lastError=null;ext.retryAt=null;secret.pinAttemptPending=false;
     ext.operation||=queuedCapture(now);Object.assign(ext.operation,{phase:'captured',captureRequestId:ext.capture.requestId,capturedAt:ext.capture.capturedAt,positions:rows.length,error:null,publishState:'pending',deadlineAt:new Date(+now+600000).toISOString()});
     const state=await this.deps.readJSON(join(this.home,'state.json'),{});if(state.blocked)delete state.blocked[input.account];await vault.save();await this.deps.atomicJSON(join(this.home,'state.json'),state);accepted={account:input.account,id:ext.operation.id};return {accepted:true,positions:rows.length,capturedAt:ext.capture.capturedAt,...extrasResult};

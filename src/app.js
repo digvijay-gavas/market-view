@@ -393,22 +393,26 @@ Target ${r.bmTarget.toFixed(2)}% · yours ${mine===null?'unknown':mine.toFixed(2
   for(const c of cells){c.setAttribute('role','cell');row.append(c);}list.append(row);
  }
 }
-// Update race: how long ago each account's positions (bar) and prices (thin bar) were refreshed.
+// Update race: how long ago each account's positions (bar), prices and P&L lots (thin bars) were refreshed.
+const bare=ms=>shortAgo(ms).replace(/ ago$/,'');
 function renderRace(){
  const now=Date.now(),selected=selectedSnapshots(),rows=selected.map(s=>{
   const src=store.progressiveSources?.find(p=>p.account===s.partition),positionsAt=src?.positionsAt||s.captured_at||s.confirmedAt;
   const pricesAt=live.lastAt&&live.quotes.size?live.lastAt:(src?.pricesTo||src?.pricesFrom||positionsAt);
-  return {name:s.partition,pos:Math.max(0,now-Date.parse(positionsAt)),price:Math.max(0,now-Date.parse(pricesAt)),positionsAt,pricesAt};
+  // P&L lots: when the account's newest saved Groww export was downloaded, and the day it runs to.
+  const report=(store.reports||[]).filter(r=>r.partition===s.partition&&Number.isFinite(Date.parse(r.captured_at))).sort((a,b)=>Date.parse(b.captured_at)-Date.parse(a.captured_at))[0];
+  return {name:s.partition,pos:Math.max(0,now-Date.parse(positionsAt)),price:Math.max(0,now-Date.parse(pricesAt)),pnl:report?Math.max(0,now-Date.parse(report.captured_at)):NaN,pnlAt:report?.captured_at,pnlTo:report?.as_of,positionsAt,pricesAt};
  }).filter(r=>Number.isFinite(r.pos)).sort((a,b)=>a.pos-b.pos);
  const race=$('race');race.replaceChildren();if(!rows.length){race.append(text('p','No accounts selected.','fine'));return;}
  // BM smallcase weights race alongside the accounts (captured by the BM card's chosen profile).
  const bm=current().bm,bmAge=bm?.available&&bm.capturedAt?Math.max(0,now-Date.parse(bm.capturedAt)):NaN;
- const scale=raceScale(Math.max(...rows.map(r=>Math.max(r.pos,Number.isFinite(r.price)?r.price:0)),Number.isFinite(bmAge)?bmAge:0));
+ const scale=raceScale(Math.max(...rows.map(r=>Math.max(r.pos,Number.isFinite(r.price)?r.price:0,Number.isFinite(r.pnl)?r.pnl:0)),Number.isFinite(bmAge)?bmAge:0));
  for(const r of rows){
-  const row=text('div','','race-row');row.title=`${r.name}\nPositions: ${stamp(r.positionsAt)}\nPrices: ${stamp(r.pricesAt)}`;
-  const track=text('div','','race-track'),bar=text('div','','race-bar'),price=text('div','','race-price');
-  bar.style.width=(raceProgress(r.pos,scale)*100).toFixed(1)+'%';price.style.width=(raceProgress(Number.isFinite(r.price)?r.price:r.pos,scale)*100).toFixed(1)+'%';track.append(bar,price);
-  const agoText=text('span','','race-ago');agoText.append(text('strong',shortAgo(r.pos)),text('small','prices '+shortAgo(Number.isFinite(r.price)?r.price:r.pos)));
+  const row=text('div','','race-row');row.title=`${r.name}\nPositions: ${stamp(r.positionsAt)}\nPrices: ${stamp(r.pricesAt)}\nP&L lots: ${r.pnlAt?stamp(r.pnlAt)+(r.pnlTo?' (report to '+r.pnlTo+')':''):'none saved'}`;
+  const track=text('div','','race-track'),bar=text('div','','race-bar'),price=text('div','','race-price'),pnl=text('div','','race-pnl');
+  pnl.style.width=Number.isFinite(r.pnl)?(raceProgress(r.pnl,scale)*100).toFixed(1)+'%':'0';
+  bar.style.width=(raceProgress(r.pos,scale)*100).toFixed(1)+'%';price.style.width=(raceProgress(Number.isFinite(r.price)?r.price:r.pos,scale)*100).toFixed(1)+'%';track.append(bar,price,pnl);
+  const agoText=text('span','','race-ago');agoText.append(text('strong',shortAgo(r.pos)),text('small','prices '+bare(Number.isFinite(r.price)?r.price:r.pos)),text('small','P&L '+(Number.isFinite(r.pnl)?bare(r.pnl):'none')));
   row.append(text('span',r.name,'race-name'),track,agoText);race.append(row);
  }
  if(Number.isFinite(bmAge)){

@@ -100,6 +100,15 @@ failures are retried an hour later, and failures only the owner can fix (an
 expired Google login) wait until Google is reconnected on the admin page, which
 clears the record. The admin page shows the last failed attempt and its reason.
 
+P&L lots (Groww's current-financial-year export) are downloaded weekly, and also
+by the capture that first sees quantities change (a buy or sell). Groww's export
+runs only to the previous day, so that download usually misses the trade: the
+collector remembers the day of the change and downloads P&L again once per IST
+day until the report's as-of date reaches it (for at most a week, after which the
+weekly export takes over). The admin page shows "re-fetching daily until it
+covers <day>" meanwhile. An unchanged report is still saved once per day, so the
+viewer's update race shows when P&L was last downloaded.
+
 **Reconcile positions** queues a manual capture for the
 next poll; **Capture holdings now** in the extension can run while paused or
 outside market hours. These actions still respect PIN attempt protection.

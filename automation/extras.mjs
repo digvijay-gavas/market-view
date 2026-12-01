@@ -21,13 +21,29 @@ export function pnlIfChanged(config,ext,planned){
  if(planned.pnl||!extrasConfig(config).pnlEnabled||!Array.isArray(ext.capture?.rows))return null;
  return Object.fromEntries(ext.capture.rows.filter(r=>typeof r.groww_slug==='string'&&Number.isFinite(r.qty)).map(r=>[r.groww_slug,r.qty]));
 }
+// Groww's export only runs to the previous day, so the download made when a buy or sell is seen
+// misses that trade. coverFrom remembers the day quantities changed; P&L is fetched again once per
+// IST day until the report's as-of date reaches it (given up after a week: the weekly export follows).
+export const PNL_CATCH_UP_DAYS=7;
+const positiveQty=rows=>new Map((Array.isArray(rows)?rows:[]).filter(r=>typeof r?.groww_slug==='string'&&r.qty>0).map(r=>[r.groww_slug,r.qty]));
+export function sameQuantities(before,after){const a=positiveQty(before),b=positiveQty(after);return a.size===b.size&&[...a].every(([slug,q])=>Math.abs((b.get(slug)??0)-q)<=1e-9);}
+export function noteQuantityChange(ext,rows,now){
+ if(!Array.isArray(ext.capture?.rows)||sameQuantities(ext.capture.rows,rows))return false;
+ const status=ext.extrasStatus||={};status.pnl={...status.pnl,coverFrom:ist(now).day};return true;
+}
+export function pnlCatchUpDue(status,now){
+ const from=status?.pnl?.coverFrom;if(!from)return false;
+ if(Date.parse(from)+PNL_CATCH_UP_DAYS*DAY<Date.parse(ist(now).day))return false;
+ if(typeof status.pnl.asOf==='string'&&status.pnl.asOf>=from)return false;
+ const tried=status.pnl.attemptedAt;return !tried||ist(new Date(tried)).day!==ist(now).day;
+}
 export function plannedExtras(config,account,ext,now,manual){
  const c=extrasConfig(config),status=ext.extrasStatus||{},age=at=>+now-(Date.parse(at||'')||0);
  const bmDue=at=>!at||(manual?age(at)>3600000:ist(new Date(at)).day!==ist(now).day);
  const forced=ext.forceExtras||{};
  const smallcases=c.bmEnabled||forced.bm?c.smallcases.filter(s=>s.account===account&&(forced.bm||bmDue(status.bm?.[s.id.toLowerCase()]?.attemptedAt))).map(s=>s.id):[];
  // A failed attempt is retried after 6 h rather than waiting out the whole interval.
- const pnl=Boolean(forced.pnl)||c.pnlEnabled&&(age(status.pnl?.attemptedAt)>(manual?DAY/2:status.pnl?.error?DAY/4:c.pnlEveryDays*DAY));
+ const pnl=Boolean(forced.pnl)||c.pnlEnabled&&(age(status.pnl?.attemptedAt)>(manual?DAY/2:status.pnl?.error?DAY/4:c.pnlEveryDays*DAY))||c.pnlEnabled&&pnlCatchUpDue(status,now);
  return {smallcases,pnl};
 }
 // The download is accepted only if it looks exactly like Groww's export and is brand new.
@@ -56,6 +72,7 @@ export async function acceptExtras(ext,extras,planned,now,deps={}){
    const buf=await readPnlDownload(extras.pnl.path,now,deps);out.pnlRead=true;
    const lots=lotsFromReport(parsePnlReport(buf));validateMv({tables:lots.tables},'pnl.lots');
    pending.pnl={...lots,capturedAt:at};Object.assign(status.pnl,{capturedAt:at,asOf:lots.asOf,lots:lots.tables.lots.length,error:null});
+   if(status.pnl.coverFrom&&typeof lots.asOf==='string'&&lots.asOf>=status.pnl.coverFrom)delete status.pnl.coverFrom;
   }catch(error){status.pnl.error=/^[A-Z_]+$/.test(error.message)?error.message:'PNL_REPORT_UNRECOGNISED';}
   out.pnl=status.pnl;
  }
@@ -65,6 +82,6 @@ export async function acceptExtras(ext,extras,planned,now,deps={}){
 export async function publishExtras(ext,account,getStore){
  const pending=ext?.pendingExtras;if(!pending||(!pending.pnl&&!pending.bm?.length))return;
  const mv=await getStore();
- if(pending.pnl){const p=pending.pnl;await mv.publish('pnl.lots',account,p.tables,p.meta,new Date(p.capturedAt),{asOf:p.asOf});delete pending.pnl;if(ext.extrasStatus?.pnl)ext.extrasStatus.pnl.publishedAt=new Date().toISOString();}
+ if(pending.pnl){const p=pending.pnl;await mv.publish('pnl.lots',account,p.tables,p.meta,new Date(p.capturedAt),{asOf:p.asOf,daily:true});delete pending.pnl;if(ext.extrasStatus?.pnl)ext.extrasStatus.pnl.publishedAt=new Date().toISOString();}
  while(pending.bm?.length){const w=pending.bm[0];await mv.publish('bm.weights',w.id,w.tables,w.meta,new Date(w.capturedAt),{asOf:w.asOf||undefined,daily:true});pending.bm.shift();if(ext.extrasStatus?.bm?.[w.id])ext.extrasStatus.bm[w.id].publishedAt=new Date().toISOString();}
 }

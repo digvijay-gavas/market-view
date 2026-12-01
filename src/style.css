@@ -189,8 +189,9 @@
 .race-track{position:relative;display:grid;gap:3px;background:#20272a;border-radius:4px;padding:3px 0}
 .race-bar{height:10px;background:var(--accent);border-radius:0 4px 4px 0}
 .race-price{height:3px;background:#3987e5;border-radius:0 2px 2px 0}
+.race-pnl{height:3px;background:#d9a03f;border-radius:0 2px 2px 0}
 .race-ago{display:grid;font-size:12px;line-height:1.25;text-align:right}
-.race-ago small{color:var(--muted);font-size:10px}
+.race-ago small{color:var(--muted);font-size:10px;white-space:nowrap}
 .race-axis{position:relative;height:16px;margin:0 84px 0 80px;font-size:10px;color:var(--muted)}
 .race-axis span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
 .race-axis span:first-child{transform:none}.race-axis span:last-child{transform:translateX(-100%)}
@@ -198,7 +199,7 @@
 .race-legend span{display:flex;align-items:center;gap:6px}
 .race-key{display:inline-block;width:14px;border-radius:2px}
 .race-key-pos{height:8px;background:var(--accent)}.race-key-bm{height:8px;background:#9085e9}
-.race-bm{border-top:1px dashed var(--line);padding-top:10px}.race-bm .race-bar{background:#9085e9}.race-bm .race-track{padding:3px 0 6px}.race-key-price{height:3px;background:#3987e5}
+.race-bm{border-top:1px dashed var(--line);padding-top:10px}.race-bm .race-bar{background:#9085e9}.race-bm .race-track{padding:3px 0 6px}.race-key-price{height:3px;background:#3987e5}.race-key-pnl{height:3px;background:#d9a03f}
 .race-note{margin:12px 0 0}
 
 /* BM weights */

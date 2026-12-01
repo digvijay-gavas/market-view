@@ -24,7 +24,7 @@ function renderBm(state){
 function holdingsDetail(d){if(!d)return '';return d.reason==='count-mismatch'?' ('+d.rows+' of '+d.expected+' holdings read)':d.reason==='row-format'?' (holding row '+d.row+' of '+d.rows+' has an unexpected layout)':d.reason==='row-link'?' (holding row '+d.row+' has no stock link)':' (no holding rows found)';}
 function extrasLine(x){
  if(!x)return '';const parts=[];
- if(x.pnl)parts.push(x.pnl.error?'P&L report: '+describe(x.pnl.error):'P&L lots: '+x.pnl.lots+' as of '+x.pnl.asOf+(x.pnl.publishedAt?'':' (publishing…)'));
+ if(x.pnl)parts.push(x.pnl.error?'P&L report: '+describe(x.pnl.error):'P&L lots: '+x.pnl.lots+' as of '+x.pnl.asOf+(x.pnl.publishedAt?'':' (publishing…)')+(x.pnl.coverFrom?' · re-fetching daily until it covers '+x.pnl.coverFrom:''));
  for(const [id,b] of Object.entries(x.bm||{}))parts.push(b.error?'BM '+id.toUpperCase()+': '+describe(b.error):'BM weights: '+b.stocks+' stocks, '+stamp(b.capturedAt));
  return parts.join(' · ');
 }

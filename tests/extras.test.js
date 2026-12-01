@@ -85,3 +85,22 @@ test('P&L follows position changes when the weekly export is not due',async()=>{
  assert.equal(quantitiesChanged(prev,[{groww_slug:'a',qty:10},{groww_slug:'b',qty:5},{groww_slug:'c',qty:1}]),true,'new holding');
  assert.equal(quantitiesChanged(null,[{groww_slug:'a',qty:1}]),false);
 });
+test('after a buy or sell, P&L is fetched once a day until the report runs to the day of the change',async()=>{
+ const {noteQuantityChange,pnlCatchUpDue,sameQuantities}=await import('../automation/extras.mjs');
+ const cfg={pnlEnabled:true},at=s=>new Date(s);
+ assert.equal(sameQuantities([{groww_slug:'a',qty:10},{groww_slug:'z',qty:0}],[{groww_slug:'a',qty:10}]),true,'zero rows ignored');
+ const ext={capture:{rows:[{groww_slug:'a',qty:10}]},extrasStatus:{pnl:{attemptedAt:'2026-11-30T14:30:00Z',asOf:'2026-11-29'}}};
+ assert.equal(noteQuantityChange(ext,[{groww_slug:'a',qty:10}],at('2026-11-30T14:30:00Z')),false,'unchanged');
+ assert.equal(noteQuantityChange(ext,[{groww_slug:'a',qty:19}],at('2026-11-30T14:30:00Z')),true);
+ assert.equal(ext.extrasStatus.pnl.coverFrom,'2026-11-30');
+ assert.equal(pnlCatchUpDue(ext.extrasStatus,at('2026-11-30T16:00:00Z')),false,'already tried that IST day');
+ assert.equal(plannedExtras(cfg,'anna',ext,at('2026-12-01T04:00:00Z'),false).pnl,true,'next day: fetch again');
+ // The next day's export runs to the change day: caught up, back to the weekly cadence.
+ const book=xlsx({'Trade Level':trade,'Scrip Level':scrip}),path='C:/Users/x/Downloads/Stocks_PnL_Report_1.xlsx',when=at('2026-12-01T04:00:00Z');
+ const deps={read:async()=>book,info:async()=>({isFile:()=>true,size:book.length,mtimeMs:+when})};
+ await acceptExtras(ext,{pnl:{path}},{smallcases:[],pnl:true},when,deps);
+ assert.equal(ext.extrasStatus.pnl.coverFrom,'2026-11-30','fixture report runs to 2026-11-20: still behind');
+ ext.extrasStatus.pnl.asOf='2026-11-30';assert.equal(pnlCatchUpDue(ext.extrasStatus,at('2026-12-02T04:00:00Z')),false,'covered');
+ ext.extrasStatus.pnl.asOf='2026-11-29';assert.equal(pnlCatchUpDue(ext.extrasStatus,at('2026-12-09T04:00:00Z')),false,'given up after a week');
+ assert.equal(plannedExtras({pnlEnabled:false},'anna',ext,at('2026-12-02T04:00:00Z'),false).pnl,false,'P&L switched off');
+});
