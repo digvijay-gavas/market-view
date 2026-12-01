@@ -4,6 +4,7 @@ import {oauthConfig,PRICE_PROXY_URL} from './config.js';
 import {LivePrices,LIVE_MODES,applyQuotes,holdingItems} from './live-prices.js';
 import {PriceLog} from './price-log.js';
 import {HISTORY_FILE,validHistory,historySeries,chartGeometry} from './history.js';
+import {TRENDS_FILE,validTrends,dmaGap,trendGeometry,holdingBar} from './trends.js';
 import {raceScale,raceProgress,shortAgo,accountColors,donutSlices} from './charts.js';
 import {decryptClientId,rememberUnlock,restoreUnlock,touchUnlock,forgetUnlock} from './pin.js';
 import {RefreshSchedule} from './refresh.js';
@@ -85,7 +86,7 @@ function clearData() {
   generation++;selectionRoot=null;selectedAccounts=null;controller?.abort();controller=null;reader=null;store=null;selectedRoot=null;busy=false;live.clear();$('live-bar').hidden=true;$('topbar-pill').hidden=false;
   $('dashboard').hidden=true;$('folder-panel').hidden=true;
   document.documentElement.classList.remove('app-loaded');currentWarnings=[];sourcePage=warningPage=allocationPage=0;showView('overview');
-  for(const id of ['source-pages','warning-pages','history-chart'])$(id).replaceChildren();history=null;historyRoot=null;
+  for(const id of ['source-pages','warning-pages','history-chart'])$(id).replaceChildren();history=null;historyRoot=null;trends=null;
   $('back-portfolio').hidden=true;
   for(const id of ['positions','stats','allocation','largest','provenance','warnings','folder-results'])$(id).replaceChildren();
   $('account-options').replaceChildren();$('account-panel').hidden=true;$('account-button').setAttribute('aria-expanded','false');$('account-button').textContent='Accounts: All accounts ▾';$('account-chip').hidden=true;$('menu-dashboard').hidden=true;$('folder-id').value='';$('search').value='';$('freshness').textContent='';$('store-name').textContent='Portfolio';
@@ -226,14 +227,17 @@ function bar(container,name,value,share,colour='') {
 const calculations=new WeakMap();
 function current(){const liveSnaps=liveSnapshots(),owner=liveSnaps||store;let accounts=calculations.get(owner);if(!accounts){accounts=new Map();calculations.set(owner,accounts);}const key=JSON.stringify(selectedAccounts);if(!accounts.has(key))accounts.set(key,buildPortfolio(liveSnaps||store.snapshots,store.dividends,selectedAccounts??'',store.reports||[],store.smallcases||[]));return accounts.get(key);}
 // Overview history (written daily by the collector). Loaded once per folder, after the dashboard.
-let history=null,historyRoot=null,historyMetric='multiple';
+let history=null,historyRoot=null,historyMetric='multiple',trends=null;
 async function loadHistory(force=false){
  const rootId=store?.root?.id;if(!rootId||!cloudCache||(!force&&historyRoot===rootId))return;historyRoot=rootId;
  try{
   const mv=await cloudCache.mvFolder(rootId);const file=mv&&(await cloudCache.list("trashed = false and '"+mv.id+"' in parents and name = '"+HISTORY_FILE+"'"))[0];
   history=file?validHistory(await cloudCache.request('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(file.id)+'?alt=media&supportsAllDrives=true')):null;
- }catch{history=null;}
- if(store?.root?.id===rootId)renderHistory();
+  // Per-stock closes and 200 DMA for the Holdings mini charts (same folder, also collector-built).
+  const tf=mv&&(await cloudCache.list("trashed = false and '"+mv.id+"' in parents and name = '"+TRENDS_FILE+"'"))[0];
+  trends=tf?validTrends(await cloudCache.request('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(tf.id)+'?alt=media&supportsAllDrives=true')):null;
+ }catch{history=null;trends=null;}
+ if(store?.root?.id===rootId){renderHistory();renderPositions();}
 }
 const signedPct=v=>(v>0?'+':'')+v.toFixed(2)+'%';
 function renderHistory(){
@@ -312,7 +316,8 @@ function renderPositions(){
  for(const [filter,label,count]of [['all','All holdings',p.positions.length],['bm','BM',p.bm.matched+pending||0],['missing','Not held',p.accounts.length?missing:0],['removed','Removed',removed]]){
   const b=$('filter-'+filter);b.textContent=label+' '+count;b.setAttribute('aria-pressed',String(bmFilter===filter));
  }
- const labels=['Quantity','Invested','Value','Unrealised','Return','Portfolio %','BM target','BM current','BM diff.'];
+ const labels=['Quantity','Invested','Value','Unrealised','Return','Portfolio %','BM target','BM current','BM diff.','200 DMA'];
+ const total=p.value,scale=Math.max(...p.positions.map(r=>Math.max(numeric(r.value)?r.value:0,numeric(r.cost)?r.cost:0)))/(numeric(total)&&total>0?total:1)*100*1.06;
  for(const r of rows){
   const tr=document.createElement('tr');tr.className='holding-row '+r.bmState;
   const name=text('td','','holding-name');name.append(text('strong',r.name));
@@ -325,13 +330,35 @@ function renderPositions(){
   tr.append(name);
   const share=n=>numeric(n)?n.toFixed(1)+'%':'—';
   const values=[number(r.quantity),r.placeholder?'—':money(r.cost),r.placeholder?'—':money(r.value),r.placeholder?'—':money(r.pnl),pct(r.returnPct),share(r.weight),share(r.bmTarget),share(r.bmWeight),numeric(r.bmDrift)?`${r.bmDrift>=0?'+':''}${r.bmDrift.toFixed(1)} pp`:'—'];
-  for(const [i,v]of values.entries()){const cell=text('td',v,i===3||i===4?(r.pnl<0?'loss':'gain'):'');cell.dataset.label=labels[i];tr.append(cell);}
+  for(const [i,v]of values.entries()){const cell=text('td',v,i===3||i===4?(r.pnl<0?'loss':'gain'):'');cell.dataset.label=labels[i];if(i===5&&!r.placeholder)weightBar(cell,r,total,scale);tr.append(cell);}
+  const trend=text('td','','trend-cell');trend.dataset.label=labels[9];if(!r.placeholder)trendChart(trend,r);tr.append(trend);
   $('positions').append(tr);
  }
- if(!rows.length){const tr=document.createElement('tr'),td=text('td',!p.accounts.length?'Choose one or more accounts.':bmFilter==='removed'&&!p.bm.historyAvailable?'Removal history unavailable. Publish an older BM capture to identify removed holdings.':'No matching entries.');td.colSpan=10;tr.append(td);$('positions').append(tr);}
+ if(!rows.length){const tr=document.createElement('tr'),td=text('td',!p.accounts.length?'Choose one or more accounts.':bmFilter==='removed'&&!p.bm.historyAvailable?'Removal history unavailable. Publish an older BM capture to identify removed holdings.':'No matching entries.');td.colSpan=11;tr.append(td);$('positions').append(tr);}
  $('holdings-title').textContent=bmFilter==='all'?'Holdings · '+p.positions.length:'BM · '+rows.length;
  $('bm-note').textContent=p.bm.available?`BM rebalance ${p.bm.asOf||'unknown'} · saved ${stamp(p.bm.capturedAt)}. Targets cover the full current BM lineup. Current % uses BM holdings only. ${p.bm.historyAvailable?'Removed badges use saved membership history.':'No older BM capture: removals cannot be identified.'}`:p.bm.reason;
  $('table-note').textContent=`${rows.length} entries · Not-held placeholders never affect portfolio totals. Difference = current − target (percentage points).`;
+}
+// Portfolio share bar: fill = current value's share, gold line = the share at the average buying
+// price (invested ÷ portfolio value). Green beyond the line is gain, red stripes short of it loss.
+function weightBar(cell,r,total,scale){
+ const b=holdingBar(r.value,r.cost,total,scale);if(!b)return;
+ const track=text('span','','hbar'),base=text('i','','hbar-fill');base.style.width=(b.mark===null?b.fill:Math.min(b.fill,b.mark)).toFixed(1)+'%';track.append(base);
+ if(b.mark!==null){
+  const lo=Math.min(b.fill,b.mark),hi=Math.max(b.fill,b.mark),seg=text('i','',b.fill>=b.mark?'hbar-gain':'hbar-loss');seg.style.left=lo.toFixed(1)+'%';seg.style.width=(hi-lo).toFixed(1)+'%';
+  const mark=text('i','','hbar-cost');mark.style.left=b.mark.toFixed(1)+'%';track.append(seg,mark);
+ }
+ track.title=`${b.share.toFixed(2)}% of portfolio value${b.costShare===null?'':` · ${b.costShare.toFixed(2)}% at average buying price`}`;cell.append(track);
+}
+// Mini chart: ~6 months of daily closes with the 200-day moving average; % = price vs. that average.
+function trendChart(cell,r){
+ const t=trends?.stocks.get(r.key);if(!t){cell.append(text('span',trends?'No price history':'—','fine'));return;}
+ const g=trendGeometry(t.points),ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+ svg.setAttribute('viewBox','0 0 96 28');svg.setAttribute('class','trend-svg');svg.setAttribute('aria-hidden','true');
+ for(const [d,cls] of [[g.dma,'trend-dma'],[g.close,'trend-close']]){if(!d)continue;const path=document.createElementNS(ns,'path');path.setAttribute('d',d);path.setAttribute('class',cls);svg.append(path);}
+ const price=numeric(r.value)&&r.quantity>0?r.value/r.quantity:null,gap=dmaGap(t,price),last=t.points.at(-1);
+ cell.title=`${r.name}: closes ${t.points[0][0]} to ${last[0]}${numeric(last[2])?' · 200 DMA ₹'+last[2].toFixed(2):' · not enough days for a 200 DMA'}`;
+ cell.append(svg,text('small',numeric(gap)?(gap>=0?'+':'')+gap.toFixed(1)+'% vs 200D':'200D n/a',numeric(gap)?(gap<0?'loss':'gain'):'fine'));
 }
 for(const filter of ['all','bm','missing','removed'])$('filter-'+filter).addEventListener('click',()=>{bmFilter=filter;renderPositions();});
 

@@ -123,12 +123,13 @@
  .cache-state{font-size:10px;line-height:14px}.holding-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-bottom:10px}.holding-filters button{padding:6px 2px;font-size:10px;min-height:42px;white-space:normal}
  .stock-list{scrollbar-gutter:auto}.stock-list table,.stock-list tbody{display:block;width:100%}.stock-list thead{display:none}.stock-list .holding-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 6px;border:1px solid var(--line);border-radius:9px;padding:12px;margin-bottom:10px}
  .stock-list .holding-row td{display:block;min-width:0;padding:0;border:0;white-space:normal;text-align:left;font-size:13px;overflow-wrap:anywhere}.stock-list .holding-row .holding-name{grid-column:1/-1}.stock-list .holding-name strong{font-size:14px}.stock-list .holding-name small{font-size:10px;margin-top:4px}
- .holding-row td:not(:first-child)::before{content:attr(data-label);display:block;color:var(--muted);font-size:9px;margin-bottom:4px}.stock-list .holding-row td:nth-child(3),.stock-list .holding-row td:nth-child(6),.stock-list .holding-row td:nth-child(7){display:none}
+ .holding-row td:not(:first-child)::before{content:attr(data-label);display:block;color:var(--muted);font-size:9px;margin-bottom:4px}.stock-list .holding-row td:nth-child(3),.stock-list .holding-row td:nth-child(6){display:none}
+ .stock-list .holding-row td:nth-child(7){grid-column:span 2;order:1}.stock-list .holding-row td:nth-child(11){order:1}.stock-list .holding-row td:nth-child(n+8):not(:nth-child(11)){order:2}
  .stock-list .holding-row td:nth-child(8),.stock-list .holding-row td:nth-child(9),.stock-list .holding-row td:nth-child(10){padding-top:8px;border-top:1px solid var(--line)}
  #bm-note{max-height:42px;font-size:9px}#table-note{font-size:9px;line-height:12px}.positions>.section-head{flex-wrap:wrap}.positions .section-head input{width:100%;max-width:100%}
 }
 
-@media(max-width:700px){.stock-list .holding-row.other td:nth-child(n+8),.stock-list .holding-row.removed td:nth-child(n+8){display:none}}
+@media(max-width:700px){.stock-list .holding-row.other td:nth-child(n+8):not(:nth-child(11)),.stock-list .holding-row.removed td:nth-child(n+8):not(:nth-child(11)){display:none}}
 
 /* Phones use one page scroll, so the dashboard controls leave the viewport. */
 @media(max-width:700px){
@@ -215,6 +216,18 @@
 .bm-target{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--text);border-radius:1px}
 .bm-key-target{display:inline-block;width:2px;height:12px;background:var(--text);border-radius:1px}
 .bm-num{text-align:right;font-variant-numeric:tabular-nums}
+/* Holdings: portfolio share bar with the average-buying-price line, and the 200 DMA mini chart. */
+.hbar{position:relative;display:block;height:7px;margin-top:6px;min-width:84px;background:#20272a;border-radius:4px}
+.hbar i{position:absolute;top:0;bottom:0}
+.hbar-fill{left:0;background:#5b7fa8;border-radius:4px 0 0 4px}
+.hbar-gain{background:#4fbf8b}
+.hbar-loss{background:repeating-linear-gradient(135deg,#e0786a 0 3px,#e0786a33 3px 6px)}
+.hbar-cost{width:2px;top:-4px!important;bottom:-4px!important;margin-left:-1px;background:#e3b04b;border-radius:1px}
+.trend-cell{min-width:104px}
+.trend-svg{display:block;width:96px;height:28px;overflow:visible}
+.trend-close{fill:none;stroke:#cfd8dc;stroke-width:1.3;stroke-linejoin:round}
+.trend-dma{fill:none;stroke:#9085e9;stroke-width:1.2;stroke-dasharray:3 2}
+.trend-cell small{display:block;font-size:10px;margin-top:2px;white-space:nowrap}
 .bm-diff{color:var(--muted)}
 @media (max-width:640px){
  .topbar{flex-wrap:nowrap;gap:8px}

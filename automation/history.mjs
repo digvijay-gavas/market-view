@@ -3,6 +3,7 @@
 // XIRR from the purchase lots bought by then. Written by the collector to
 // market-view-data/_market-view-history.json; the viewer only reads it.
 import {openHoldingsXirr} from '../src/xirr.js';
+import {dmaSeries,TRENDS_FILE,DMA_WINDOW,TREND_KEEP} from '../src/trends.js';
 export const HISTORY_FILE='_market-view-history.json';
 const num=x=>typeof x==='number'&&Number.isFinite(x);
 export const istDate=iso=>new Date(Date.parse(iso)+330*60000).toISOString().slice(0,10);
@@ -43,6 +44,12 @@ export function buildHistory({captures,closes,reports=[],to=new Date().toISOStri
  return {version:1,points};
 }
 
+// Trends file: per currently held stock, recent closes with their 200-day average.
+export function buildTrends(closes,held,symbols={},now=new Date()){
+ const stocks={};
+ for(const slug of held){const c=closes.get(slug);if(!c?.size)continue;const points=dmaSeries([...c]);if(points.length>=2)stocks[slug]={symbol:symbols[slug]?.symbol||null,exchange:symbols[slug]?.exchange||null,points};}
+ return {version:1,generatedAt:now.toISOString(),window:DMA_WINDOW,keep:TREND_KEEP,stocks};
+}
 // Yahoo daily closes keyed by IST date.
 export async function yahooCloses(m,{from,fetcher=fetch}={}){
  const ticker=m.symbol+(m.exchange==='BSE'?'.BO':'.NS'),period1=Math.floor(Date.parse(from+'T00:00:00Z')/1000)-7*86400,period2=Math.floor(Date.now()/1000)+86400;
@@ -76,15 +83,21 @@ export async function compileHistory(publisher,{instruments={},fetcher=fetch,del
  for(const c of captures)for(const r of c.rows)if(r.symbol&&!symbols[r.groww_slug])symbols[r.groww_slug]={symbol:r.symbol,exchange:r.exchange};
  const slugs=[...new Set(captures.flatMap(c=>c.rows.filter(r=>num(r.qty)&&r.qty>0).map(r=>r.groww_slug)))];
  const from=captures.map(c=>istDate(c.at)).sort()[0];
+ // Stocks held now (each account's newest capture) also get a trend: enough closes for a
+ // 200-day average over the last ~6 months (about 330 trading days, so ~500 calendar days).
+ const latest=new Map();for(const c of captures)if(!latest.has(c.account)||c.at>latest.get(c.account).at)latest.set(c.account,c);
+ const held=new Set([...latest.values()].flatMap(c=>c.rows.filter(r=>num(r.qty)&&r.qty>0).map(r=>r.groww_slug)));
+ const trendFrom=istDate(new Date(+now-500*86400000).toISOString());
  const closes=new Map(),missing=[];
  for(const slug of slugs){
   if(!symbols[slug]&&lookup)try{const m=await lookup(slug);if(m)symbols[slug]=m;}catch{}
   const m=symbols[slug];if(!m){missing.push(slug);continue;}
-  try{closes.set(slug,await yahooCloses(m,{from,fetcher}));}catch{missing.push(slug);}
+  try{closes.set(slug,await yahooCloses(m,{from:held.has(slug)&&trendFrom<from?trendFrom:from,fetcher}));}catch{missing.push(slug);}
   await delay(250);
  }
  const history=buildHistory({captures,closes,reports:loaded.reports||[],to:istDate(now.toISOString())});
  const doc={...history,generatedAt:now.toISOString(),from,captures:captures.length,stocks:slugs.length,unpriced:missing};
  await store.jsonFile(HISTORY_FILE,store.rootId,doc);
+ await store.jsonFile(TRENDS_FILE,store.rootId,buildTrends(closes,held,symbols,now));
  return {points:history.points.length,captures:captures.length,stocks:slugs.length,unpriced:missing.length,instruments:symbols};
 }
