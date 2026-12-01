@@ -64,10 +64,10 @@ The repository should remain private if the account plan supports Pages from pri
 
 1. In repository Settings → Pages, choose **GitHub Actions** as the source. Private-repository Pages generally requires GitHub Pro/Team or Enterprise; verify the actual account entitlement.
 2. Run **Validate static dashboard** or let it run on push.
-3. When ready to publish, run **Deploy Pages (explicit manual approval)** and set `publish_site` to true. The workflow is intentionally manual; pushes do not publish a site. The `github-pages` environment can require a reviewer.
+3. Every push to `main` publishes: the **Deploy Pages** workflow runs the tests, builds the allowlisted `dist/` and deploys only that. It can also be run by hand with `publish_site` set to true. The `github-pages` environment can require a reviewer.
 4. For the resulting `https://OWNER.github.io/REPOSITORY/` URL, register `https://OWNER.github.io` as the Google OAuth JavaScript origin. Relative paths support a repository subpath. No OAuth secret or token is needed in GitHub Actions or repository settings.
 
-The app supports an encrypted public client ID in `src/config.js`, unlocked with a PIN. When no encrypted configuration is set, it asks for the public client ID at runtime. The client ID is not a secret. Never upload portfolio files or OAuth desktop JSON into this repository. Production changes require a new manual deployment.
+The app supports an encrypted public client ID in `src/config.js`, unlocked with a PIN. When no encrypted configuration is set, it asks for the public client ID at runtime. The client ID is not a secret. Never upload portfolio files or OAuth desktop JSON into this repository. Production changes go live with the next push to `main`.
 
 ## Validation
 

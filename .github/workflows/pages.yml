@@ -1,5 +1,8 @@
-name: Deploy Pages (explicit manual approval)
+name: Deploy Pages
+# Every push to main publishes (after tests and the allowlisted build); a manual run can too.
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       publish_site:
@@ -18,7 +21,7 @@ jobs:
   # Build and deploy are separate jobs (GitHub's Pages template). Deploying in the same job as
   # the upload intermittently failed with "No artifacts named github-pages were found".
   build:
-    if: inputs.publish_site == true
+    if: github.event_name == 'push' || inputs.publish_site == true
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
