@@ -239,7 +239,7 @@
 .detail-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 16px;margin:0}
 .detail-facts dt{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}.detail-facts dd{margin:2px 0 0;font-size:13px;font-variant-numeric:tabular-nums}
 .detail-chart{margin:0}.detail-chart .trend-svg{width:100%;height:90px}.detail-chart figcaption{margin-top:4px;font-size:10px}
-.detail-accounts-wrap{grid-column:1/-1;overflow-x:auto;-webkit-overflow-scrolling:touch}.detail-accounts{width:100%;border-collapse:collapse;font-size:12px}.detail-accounts th{font-size:10px;color:var(--muted);text-align:left;font-weight:500;padding:4px 8px 4px 0;border-bottom:1px solid var(--line);position:static;background:none}.detail-accounts td{padding:4px 8px 4px 0;border:0;font-variant-numeric:tabular-nums}
+.detail-accounts-wrap{grid-column:1/-1;overflow-x:auto;-webkit-overflow-scrolling:touch}.detail-accounts{width:100%;border-collapse:collapse;font-size:12px}.detail-accounts th{font-size:10px;color:var(--muted);text-align:left;font-weight:500;padding:4px 8px 4px 0;border-bottom:1px solid var(--line);position:static;background:none}.detail-accounts td{padding:4px 8px 4px 0;border:0;font-variant-numeric:tabular-nums}.detail-accounts td:first-child{min-width:0}
 .bm-diff{color:var(--muted)}
 @media (max-width:640px){
  .topbar{flex-wrap:nowrap;gap:8px}
@@ -291,7 +291,7 @@
 @media(max-width:640px){.status-list{grid-template-columns:1fr;gap:2px}.status-list dd{margin-bottom:8px;font-size:12px}}
 @media(max-width:700px){
  .holding-dialog{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0;padding:16px}.detail-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
- .detail-accounts{font-size:11px}.holding-dialog .detail-accounts th,.holding-dialog .detail-accounts td{padding:4px 6px 4px 0;white-space:nowrap}
- .holding-dialog .detail-body{grid-template-columns:minmax(0,1fr);gap:12px}.holding-dialog .detail-body>*{min-width:0}.holding-dialog .detail-accounts{width:max-content;min-width:100%}.holding-dialog .detail-facts{grid-template-columns:repeat(2,minmax(0,1fr))}.holding-dialog .detail-facts dd{font-size:12px}
+ .detail-accounts{font-size:11px}.holding-dialog .detail-accounts th,.holding-dialog .detail-accounts td{padding:4px 14px 4px 0;white-space:nowrap}
+ .holding-dialog .detail-body{grid-template-columns:minmax(0,1fr);gap:12px}.holding-dialog .detail-body>*{min-width:0}.holding-dialog .detail-accounts{width:max-content;min-width:0}.holding-dialog .detail-facts{grid-template-columns:repeat(2,minmax(0,1fr))}.holding-dialog .detail-facts dd{font-size:12px}
  .history-chart{min-height:210px}
 }
