@@ -403,9 +403,9 @@ function fillHoldingDialog(r,p,total,targetShare){
  const box=text('div','','detail-body');box.append(grid);
  if(t){const chart=text('figure','','detail-chart');chart.append(trendSvg(t,320,90),text('figcaption',`Daily closes ${t.points[0][0]} to ${last[0]} · dashed: 200-day average`,'fine'));box.append(chart);}
  if(r.byAccount?.length>1||r.byAccount?.length===1&&p.accounts.length>1){
-  const table=text('table','','detail-accounts'),head=document.createElement('tr');for(const h of ['Account','Quantity','Invested','Value','Return'])head.append(text('th',h));table.append(head);
+  const table=text('table','','detail-accounts'),head=document.createElement('tr');for(const h of ['Account','Quantity','Avg buy price','Invested','Value','Return'])head.append(text('th',h));table.append(head);
   for(const a of r.byAccount){const row=document.createElement('tr'),ret=numeric(a.value)&&numeric(a.cost)&&a.cost>0?(a.value/a.cost-1)*100:null;
-   for(const [v,cls] of [[a.account,''],[number(a.quantity),''],[money(a.cost),''],[money(a.value),''],[pct(ret),numeric(ret)?(ret<0?'loss':'gain'):'']])row.append(text('td',v,cls));table.append(row);}
+   for(const [v,cls] of [[a.account,''],[number(a.quantity),''],[rupees(per(a.cost,a.quantity)),''],[money(a.cost),''],[money(a.value),''],[pct(ret),numeric(ret)?(ret<0?'loss':'gain'):'']])row.append(text('td',v,cls));table.append(row);}
   box.append(table);
  }
  $('holding-dialog-body').replaceChildren(summary,bar,box);
@@ -503,7 +503,7 @@ Rebalanced: ${bm.asOf||'unknown'}`;
   const agoText=text('span','','race-ago');agoText.append(text('strong',shortAgo(bmAge)),text('small',bm.asOf?'rebal. '+bm.asOf.slice(5):'weights'));
   row.append(text('span','BM','race-name'),track,agoText);race.append(row);
  }
- const axis=text('div','','race-axis');for(const t of scale.ticks){const tick=text('span',t===0?'now':t+scale.unit);tick.style.left=((1-t/scale.max)*100).toFixed(1)+'%';axis.append(tick);}
+ const axis=text('div','','race-axis');for(const t of scale.ticks){const tick=text('span',t.label);tick.style.left=(t.pos*100).toFixed(1)+'%';axis.append(tick);}
  race.append(axis);
 }
 function renderDetails(){

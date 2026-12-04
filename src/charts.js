@@ -4,19 +4,22 @@
 export const ACCOUNT_COLORS=Object.freeze(['#3987e5','#d95926','#199e70','#c98500','#d55181','#9085e9']);
 export const OTHER_COLOR='#6b7576';
 
-const UNITS=[{id:'s',ms:1000,label:'sec'},{id:'m',ms:60000,label:'min'},{id:'h',ms:3600000,label:'hr'},{id:'d',ms:86400000,label:'day'}];
-const STEPS=[1,2,3,5,6,10,12,15,20,30,60,90,120];
-
-// Picks the unit from the oldest age, then a round scale with at most ~5 ticks.
+// The race mixes minutes-old prices with days-old P&L and BM captures, so time is compressed
+// (logarithmic): the last hour gets about as much room as the days before it. TAU sets where
+// the compression starts; the oldest edge is the next "nice" age at or above the oldest update.
+const MIN=60000,HOUR=60*MIN,DAY=24*HOUR,TAU=15*MIN;
+const MARKS=[[0,'now'],[10*MIN,'10m'],[HOUR,'1h'],[6*HOUR,'6h'],[DAY,'1d'],[3*DAY,'3d'],[7*DAY,'7d'],[14*DAY,'14d'],[30*DAY,'30d'],[90*DAY,'90d']];
 export function raceScale(maxAgeMs){
- const age=Math.max(1000,Number.isFinite(maxAgeMs)?maxAgeMs:0);
- const unit=age<=90000?UNITS[0]:age<=90*60000?UNITS[1]:age<=48*3600000?UNITS[2]:UNITS[3];
- const units=Math.max(1,Math.ceil(age/unit.ms)),step=STEPS.find(s=>units/s<=3)||Math.ceil(units/3);
- const max=Math.ceil(units/step)*step,ticks=[];for(let t=max;t>=0;t-=step)ticks.push(t);
- return {unit:unit.id,unitLabel:unit.label,unitMs:unit.ms,max,maxMs:max*unit.ms,ticks};
+ const age=Math.max(10*MIN,Number.isFinite(maxAgeMs)?maxAgeMs:0);
+ const edge=(MARKS.find(([ms])=>ms>=age)||[age])[0],k=Math.log1p(edge/TAU);
+ const at=ms=>1-Math.log1p(ms/TAU)/k;
+ // Keep ticks that leave room for their labels (~12% apart).
+ const ticks=[];for(const [ms,label] of MARKS.filter(([ms])=>ms<=edge)){const pos=at(ms);if(ms===edge||ticks.every(t=>Math.abs(t.pos-pos)>=0.12))ticks.push({ms,label,pos});}
+ if(ticks.length>1&&Math.abs(ticks.at(-2).pos-ticks.at(-1).pos)<0.12)ticks.splice(-2,1);
+ return {maxMs:edge,ticks,at};
 }
 // How far along the "race to now" an update is: 1 = just now, 0 = at the oldest edge of the scale.
-export function raceProgress(ageMs,scale){return Math.min(1,Math.max(0,1-ageMs/scale.maxMs));}
+export function raceProgress(ageMs,scale){return Math.min(1,Math.max(0,scale.at(Math.max(0,ageMs))));}
 export function shortAgo(ageMs){
  const s=Math.max(0,ageMs)/1000;
  return s<60?Math.floor(s)+'s ago':s<3600?Math.floor(s/60)+'m ago':s<86400?Math.floor(s/3600)+'h ago':Math.floor(s/86400)+'d ago';

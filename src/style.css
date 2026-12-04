@@ -290,7 +290,7 @@
 @media(max-width:640px){.status-list{grid-template-columns:1fr;gap:2px}.status-list dd{margin-bottom:8px;font-size:12px}}
 @media(max-width:700px){
  .holding-dialog{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0;padding:16px}.detail-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
- .detail-accounts{font-size:11px}.holding-dialog .detail-accounts th,.holding-dialog .detail-accounts td{padding:4px 6px 4px 0;white-space:nowrap}.holding-dialog .detail-accounts th:nth-child(3),.holding-dialog .detail-accounts td:nth-child(3){display:none}
+ .detail-accounts{font-size:11px}.holding-dialog .detail-accounts th,.holding-dialog .detail-accounts td{padding:4px 6px 4px 0;white-space:nowrap}.holding-dialog .detail-accounts th:nth-child(4),.holding-dialog .detail-accounts td:nth-child(4){display:none}
  .holding-dialog .detail-body{grid-template-columns:minmax(0,1fr);gap:12px}.holding-dialog .detail-body>*{min-width:0}.holding-dialog .detail-accounts{width:100%;table-layout:fixed}.holding-dialog .detail-accounts th:first-child,.holding-dialog .detail-accounts td:first-child{width:28%;overflow:hidden;text-overflow:ellipsis}.holding-dialog .detail-facts{grid-template-columns:repeat(2,minmax(0,1fr))}.holding-dialog .detail-facts dd{font-size:12px}
  .history-chart{min-height:210px}
 }
