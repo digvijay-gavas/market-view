@@ -24,7 +24,7 @@ export function probeSmallcase(){
  // Signed out: the header shows smallcase's Login button. Signed in without a subscription: the
  // constituents are replaced by "Invitation Required / Request Invite".
  const login=[...document.querySelectorAll('button[class*="LoginButton"]')].find(visible)||[...document.querySelectorAll('button')].find(b=>visible(b)&&b.textContent.trim()==='Login');
- return {host:location.hostname,ready:/Stocks & Weights/.test(text),rows:document.querySelectorAll('[class*="StocksWeights__constituent"]').length,signedOut:Boolean(login),
+ return {host:location.hostname,ready:/Stocks & Weights/.test(text),rows:[...document.querySelectorAll('[class*="constituent"]')].filter(e=>[...e.classList].some(c=>/(^|__)constituent(__|$)/.test(c))).length,signedOut:Boolean(login),
   notSubscribed:!login&&/Invitation Required|Request Invite/i.test(text),
   // Groww's one-time "Authorize SmallCase to access Groww API" screen grants order access: never approved by automation.
   consent:location.hostname==='groww.in'&&/Authorize\s+SmallCase/i.test(text),
@@ -35,16 +35,19 @@ export function clickSmallcaseLogin(){
  if(!b)return false;b.click();return true;
 }
 export function scrollToBottom(){window.scrollTo(0,document.body.scrollHeight);}
-// Port of the Market app's scripts/smallcase_extract.js (same rules, same failure mode:
-// returns nothing rather than guessing if smallcase renames its row class).
+// Port of the Market app's scripts/smallcase_extract.js (same rules, same failure mode: returns
+// nothing rather than guessing). Rows are elements with a class token named "constituent"
+// (StocksWeights__constituent before Dec 2026, StocksAndSegments-module__constituent__<hash>
+// after), so a renamed module or new hash still matches while "constituents-count" does not.
+// Functions here run inside the page, so each one carries its own copy of the match.
 export function extractSmallcase(){
  const txt=document.body.innerText.replace(/\s+\n/g,'\n');
  const pick=re=>{const m=txt.match(re);return m?m[1].trim():null;};
  const num=v=>{const f=parseFloat(String(v).replace(/,/g,''));return f===f?f:null;};
  const stocks=[];
- for(const el of document.querySelectorAll('[class*="StocksWeights__constituent"]')){
+ for(const el of [...document.querySelectorAll('[class*="constituent"]')].filter(e=>[...e.classList].some(c=>/(^|__)constituent(__|$)/.test(c)))){
   const m=el.textContent.trim().match(/^(.+?)([\d]+(?:\.\d+)?)$/);if(!m)continue;
-  let segment=null;const group=el.parentElement;if(group){const head=group.textContent.trim().match(/^([A-Za-z &]+?)[\d]+(?:\.\d+)?/);if(head)segment=head[1].trim();}
+  let segment=null;const group=el.parentElement;if(group){const head=group.textContent.trim().match(/^([A-Za-z &-]+?)[\d]+(?:\.\d+)?/);if(head)segment=head[1].trim();}
   stocks.push({name:m[1].trim(),weight:num(m[2]),segment});
  }
  return {id:(location.pathname.match(/smallcase\/([A-Z0-9_]+)/i)||[])[1]||null,name:pick(/\n([^\n]+?)\nSubscribed\n/)||pick(/^([^\n]+?)\nManaged by/m),publisher:pick(/Managed by ([^\n]+)/),
