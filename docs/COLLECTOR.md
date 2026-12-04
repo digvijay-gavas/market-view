@@ -106,8 +106,15 @@ runs only to the previous day, so that download usually misses the trade: the
 collector remembers the day of the change and downloads P&L again once per IST
 day until the report's as-of date reaches it (for at most a week, after which the
 weekly export takes over). The admin page shows "re-fetching daily until it
-covers <day>" meanwhile. An unchanged report is still saved once per day, so the
-viewer's update race shows when P&L was last downloaded.
+covers <day>" meanwhile. In practice a trade's lots reach XIRR at the second
+evening capture after it (the first sees the change but gets a report to the day
+before). The overview's XIRR history is rebuilt every night from the newest report,
+so days affected by that lag correct themselves once the report catches up. The
+weekly download is only a safety net.
+
+The viewer's update race shows P&L as "in sync" when the lots match every holding
+(it then keeps pace with the positions) and as "behind" with the report's age when
+some holding differs from its lots.
 
 **Reconcile positions** queues a manual capture for the
 next poll; **Capture holdings now** in the extension can run while paused or

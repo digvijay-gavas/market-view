@@ -406,7 +406,7 @@ function fillHoldingDialog(r,p,total,targetShare){
   const table=text('table','','detail-accounts'),head=document.createElement('tr');for(const h of ['Account','Quantity','Avg buy price','Invested','Value','Return'])head.append(text('th',h));table.append(head);
   for(const a of r.byAccount){const row=document.createElement('tr'),ret=numeric(a.value)&&numeric(a.cost)&&a.cost>0?(a.value/a.cost-1)*100:null;
    for(const [v,cls] of [[a.account,''],[number(a.quantity),''],[rupees(per(a.cost,a.quantity)),''],[money(a.cost),''],[money(a.value),''],[pct(ret),numeric(ret)?(ret<0?'loss':'gain'):'']])row.append(text('td',v,cls));table.append(row);}
-  box.append(table);
+  const wrap=text('div','','detail-accounts-wrap');wrap.append(table);box.append(wrap);
  }
  $('holding-dialog-body').replaceChildren(summary,bar,box);
 }
@@ -474,25 +474,31 @@ Target ${r.bmTarget.toFixed(2)}% · yours ${mine===null?'unknown':mine.toFixed(2
  }
 }
 // Update race: how long ago each account's positions (bar), prices and P&L lots (thin bars) were refreshed.
+// P&L only needs refreshing when quantities change, so its age alone says little: when the lots
+// match every holding (no XIRR exclusion for the account) P&L is "in sync" and keeps pace with the
+// positions; otherwise its own age shows, marked as behind.
 const bare=ms=>shortAgo(ms).replace(/ ago$/,'');
 function renderRace(){
+ const behind=new Set((current().xirrExcluded||[]).map(x=>x.account));
  const now=Date.now(),selected=selectedSnapshots(),rows=selected.map(s=>{
   const src=store.progressiveSources?.find(p=>p.account===s.partition),positionsAt=src?.positionsAt||s.captured_at||s.confirmedAt;
   const pricesAt=live.lastAt&&live.quotes.size?live.lastAt:(src?.pricesTo||src?.pricesFrom||positionsAt);
   // P&L lots: when the account's newest saved Groww export was downloaded, and the day it runs to.
   const report=(store.reports||[]).filter(r=>r.partition===s.partition&&Number.isFinite(Date.parse(r.captured_at))).sort((a,b)=>Date.parse(b.captured_at)-Date.parse(a.captured_at))[0];
-  return {name:s.partition,pos:Math.max(0,now-Date.parse(positionsAt)),price:Math.max(0,now-Date.parse(pricesAt)),pnl:report?Math.max(0,now-Date.parse(report.captured_at)):NaN,pnlAt:report?.captured_at,pnlTo:report?.as_of,positionsAt,pricesAt};
+  const pos=Math.max(0,now-Date.parse(positionsAt)),sync=Boolean(report)&&!behind.has(s.partition);
+  return {name:s.partition,pos,price:Math.max(0,now-Date.parse(pricesAt)),pnl:!report?NaN:sync?pos:Math.max(0,now-Date.parse(report.captured_at)),sync,pnlAge:report?Math.max(0,now-Date.parse(report.captured_at)):NaN,pnlAt:report?.captured_at,pnlTo:report?.as_of,positionsAt,pricesAt};
  }).filter(r=>Number.isFinite(r.pos)).sort((a,b)=>a.pos-b.pos);
  const race=$('race');race.replaceChildren();if(!rows.length){race.append(text('p','No accounts selected.','fine'));return;}
  // BM smallcase weights race alongside the accounts (captured by the BM card's chosen profile).
  const bm=current().bm,bmAge=bm?.available&&bm.capturedAt?Math.max(0,now-Date.parse(bm.capturedAt)):NaN;
  const scale=raceScale(Math.max(...rows.map(r=>Math.max(r.pos,Number.isFinite(r.price)?r.price:0,Number.isFinite(r.pnl)?r.pnl:0)),Number.isFinite(bmAge)?bmAge:0));
  for(const r of rows){
-  const row=text('div','','race-row');row.title=`${r.name}\nPositions: ${stamp(r.positionsAt)}\nPrices: ${stamp(r.pricesAt)}\nP&L lots: ${r.pnlAt?stamp(r.pnlAt)+(r.pnlTo?' (report to '+r.pnlTo+')':''):'none saved'}`;
+  const row=text('div','','race-row');row.title=`${r.name}\nPositions: ${stamp(r.positionsAt)}\nPrices: ${stamp(r.pricesAt)}\nP&L lots: ${r.pnlAt?(r.sync?'match every holding · ':'behind: some holdings differ from the lots · ')+'downloaded '+stamp(r.pnlAt)+(r.pnlTo?' (report to '+r.pnlTo+')':''):'none saved'}`;
   const track=text('div','','race-track'),bar=text('div','','race-bar'),price=text('div','','race-price'),pnl=text('div','','race-pnl');
   pnl.style.width=Number.isFinite(r.pnl)?(raceProgress(r.pnl,scale)*100).toFixed(1)+'%':'0';
   bar.style.width=(raceProgress(r.pos,scale)*100).toFixed(1)+'%';price.style.width=(raceProgress(Number.isFinite(r.price)?r.price:r.pos,scale)*100).toFixed(1)+'%';track.append(bar,price,pnl);
-  const agoText=text('span','','race-ago');agoText.append(text('strong',shortAgo(r.pos)),text('small','prices '+bare(Number.isFinite(r.price)?r.price:r.pos)),text('small','P&L '+(Number.isFinite(r.pnl)?bare(r.pnl):'none')));
+  const agoText=text('span','','race-ago');agoText.append(text('strong',shortAgo(r.pos)),text('small','prices '+bare(Number.isFinite(r.price)?r.price:r.pos)),text('small',!Number.isFinite(r.pnl)?'P&L none':r.sync?'P&L in sync':'P&L '+bare(r.pnlAge)+' behind',r.sync?'':'race-behind'));
+  if(Number.isFinite(r.pnl)&&!r.sync)pnl.classList.add('race-pnl-behind');
   row.append(text('span',r.name,'race-name'),track,agoText);race.append(row);
  }
  if(Number.isFinite(bmAge)){
