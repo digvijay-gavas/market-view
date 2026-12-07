@@ -96,3 +96,17 @@ export function groupHoldings(positions,coreKeys,satellites=[]){
  for(const g of [...groups,other])g.share=total>0?g.value/total*100:null;
  return {groups,other,total};
 }
+
+// Equivalent holding period: the cost-weighted average age of the purchase lots, i.e. how long the
+// average rupee has been invested. Beside the annualised XIRR it shows that a 33% a year return on money
+// that has only been in for about six months is a much smaller gain so far. `actualPct` is the gain on
+// the lots' cost (the same cash flows the XIRR uses). null without lots.
+const dayNo=d=>Date.parse(d+'T00:00:00Z')/86400000;
+export function holdingPeriod(h){
+ if(!h?.lots?.length||!num(h.value))return null;
+ const asOf=dayNo(h.asOf),lots=h.lots.filter(l=>num(l.cost)&&l.cost>0&&DAY.test(l.date)&&dayNo(l.date)<=asOf);
+ const cost=lots.reduce((s,l)=>s+l.cost,0);if(!lots.length||!(cost>0))return null;
+ const avgDays=lots.reduce((s,l)=>s+l.cost*(asOf-dayNo(l.date)),0)/cost,first=lots.map(l=>l.date).sort()[0];
+ return {asOf:h.asOf,first,avgDays,avgDate:new Date((asOf-avgDays)*86400000).toISOString().slice(0,10),spanDays:asOf-dayNo(first),cost,value:h.value,actualPct:(h.value/cost-1)*100,lots:lots.map(l=>({date:l.date,cost:l.cost}))};
+}
+export const periodLabel=days=>days<45?Math.max(1,Math.round(days))+' days':days<540?(days/30.4375).toFixed(1)+' months':(days/365.25).toFixed(1)+' years';

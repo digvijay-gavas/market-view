@@ -47,7 +47,7 @@ test('each holding gets its own XIRR from its lots, pooled across accounts',()=>
  const snap={partition:'one',as_of:'2026-12-07',captured_at:'2026-12-07T15:00:00Z',tables:{holdings}};
  const report={partition:'one',as_of:'2026-12-06',captured_at:'2026-12-06T15:00:00Z',tables:{open_lots:[lot('SYN0A','Synthetic A','2025-12-07',10,1000),lot('SYN0B','Synthetic B','2025-12-07',10,1000)]}};
  const r=openHoldingsXirr([snap],[report]);
- assert.ok(Math.abs(r.byHolding.get('syn-a')-10)<0.2);assert.ok(r.byHolding.get('syn-b')<0);
+ assert.ok(Math.abs(r.byHolding.get('syn-a')-10)<0.2);assert.equal(r.lotsByHolding.get('syn-a').lots.length,1);assert.ok(r.byHolding.get('syn-b')<0);
 });
 test('live day % flows from quotes into positions, and dividends are matched to the holding',()=>{
  const holdings=[{groww_slug:'syn-a',name:'Synthetic A',qty:10,invested:1000,current_value:1100,ltp:110}];
@@ -101,4 +101,12 @@ test('groups: Core first, each satellite takes only holdings not already taken, 
  assert.equal(g.other.rows.length,1);assert.equal(g.groups[1].returnPct,100);
  assert.ok(Math.abs([...g.groups,g.other].reduce((t,x)=>t+x.share,0)-100)<1e-9);
  assert.equal(groupHoldings(p,[],[]).groups[0].rows.length,0);
+});
+
+import {holdingPeriod,periodLabel} from '../src/holding-detail.js';
+test('equivalent holding period is the cost-weighted average age; actual gain uses the same lots',()=>{
+ const h=holdingPeriod({asOf:'2026-12-07',value:1500,lots:[{date:'2026-06-07',cost:1000},{date:'2025-12-07',cost:1000}]});
+ assert.equal(h.first,'2025-12-07');assert.ok(Math.abs(h.avgDays-(183+365)/2)<1);assert.equal(h.cost,2000);assert.equal(h.actualPct,-25);
+ assert.equal(holdingPeriod({asOf:'2026-12-07',value:1,lots:[]}),null);assert.equal(holdingPeriod(null),null);
+ assert.equal(periodLabel(20),'20 days');assert.equal(periodLabel(183),'6.0 months');assert.equal(periodLabel(800),'2.2 years');
 });

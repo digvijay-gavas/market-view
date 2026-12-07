@@ -354,3 +354,22 @@
 /* Scrolling: the card must not trap wheel or touch scrolling over the planets */
 .corsat-card{overscroll-behavior:auto}.planets{touch-action:pan-y}
 @media (max-width:900px){.corsat-card{overflow:visible}.core-dialog{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0;padding:16px}.core-dialog .core-list{max-height:none;flex:1}.core-dialog[open]{display:flex;flex-direction:column}.core-dialog .core-picker{flex:1;min-height:0;display:flex;flex-direction:column}}
+
+/* Return and time held (flat marks) */
+.hold-fig{grid-column:1/-1;margin:0}.hold-fig h4{margin:0 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:500}
+.hold-svg{display:block;width:100%;height:auto}.hold-axis{fill:#3a4549}.hold-lot{fill:#5b9bec}.hold-avg{fill:#e3b04b}.hold-label{fill:var(--muted);font-size:12px}
+.hold-bars{display:grid;gap:6px;margin:6px 0}.hold-bar{display:grid;grid-template-columns:96px minmax(0,1fr) 64px;gap:4px 10px;align-items:center;font-size:12px}.hold-bar small{grid-column:2/-1;margin-top:-2px}.hold-k{color:var(--muted)}.hold-bar strong{text-align:right;font-variant-numeric:tabular-nums}
+.hold-track{height:10px;background:#20272a}.hold-track i{display:block;height:100%}.hold-gain{background:#4fbf8b}.hold-loss{background:#e0786a}
+@media (max-width:640px){.hold-bar{grid-template-columns:78px minmax(0,1fr) 58px}}
+
+/* Flat planets: solid fills, no shading or outline glow; picture fills the card */
+.planets{max-width:none;margin:0}.planet circle{stroke:none}.planet:hover circle,.planet:focus-visible circle,.planet-on circle{stroke:#fff;stroke-width:3}
+.planet-text{stroke:none}
+#corsat{gap:14px}.planet-sky{gap:6px}
+@media (max-width:700px){.corsat-card{padding:10px}.corsat-card .section-head{margin-bottom:6px}}
+
+/* Compact header, quiet edit button, staged editor */
+.corsat-head{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;margin:0 0 6px}.corsat-head h3{margin:0;font-size:16px}
+button.quiet{min-height:32px;padding:4px 10px;font-size:12px;background:transparent;border-color:transparent;color:var(--muted);text-decoration:underline;text-underline-offset:3px}button.quiet:hover{color:var(--text)}
+.core-step p{margin:0 0 10px}.core-step .row{display:flex;flex-wrap:wrap;gap:8px}.core-actions{margin-top:10px}
+.hold-cur{fill:#fff}.hold-lot-on{fill:#fff}.hold-svg{touch-action:pan-y;cursor:crosshair}.hold-read{margin:2px 0 6px}

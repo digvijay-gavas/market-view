@@ -57,11 +57,11 @@ export function openHoldingsXirr(snapshots,reports=[]){
   }
  }
  // Each stock on its own (all accounts pooled), same lots and terminal value as the portfolio figure.
- const byHolding=new Map();for(const [slug,m] of each){const r=xirr([...m.flows,{date,amount:m.value}]);if(number(r))byHolding.set(slug,r*100);}
+ const byHolding=new Map(),lotsByHolding=new Map();for(const [slug,m] of each){const r=xirr([...m.flows,{date,amount:m.value}]);if(number(r)){byHolding.set(slug,r*100);lotsByHolding.set(slug,{asOf:date,value:m.value,lots:m.flows.map(f=>({date:f.date,cost:-f.amount}))});}}
  const coverage={included,total,costShare:costTotal>0?costIncluded/costTotal:0};
  if(!included)return {...missing(excluded.length?'No holding has purchase lots matching its current quantity and cost.':'No holdings to calculate.'),coverage};
  if(coverage.costShare<MIN_COVERAGE)return {...missing(`Only ${Math.round(coverage.costShare*100)}% of cost has matching purchase lots; refresh the P&L reports.`),coverage};
  flows.push({date,amount:value});const rate=xirr(flows);
  const basis='Annualised from dated purchases to saved value; excludes sold holdings and dividends.';
- return {rate,byHolding,excluded,adjusted,coverage,reason:rate===null?'No supported annualised return for these cash flows.':excluded.length?`${basis} Covers ${included} of ${total} holdings (${Math.round(coverage.costShare*100)}% of cost).`:basis};
+ return {rate,byHolding,lotsByHolding,excluded,adjusted,coverage,reason:rate===null?'No supported annualised return for these cash flows.':excluded.length?`${basis} Covers ${included} of ${total} holdings (${Math.round(coverage.costShare*100)}% of cost).`:basis};
 }

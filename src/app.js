@@ -8,7 +8,7 @@ import {TRENDS_FILE,validTrends,dmaGap,trendGeometry,holdingBar,bmTargetShare} f
 import {raceScale,raceProgress,shortAgo,accountColors,donutSlices,ACCOUNT_COLORS} from './charts.js';
 import {decryptClientId,rememberUnlock,restoreUnlock,touchUnlock,forgetUnlock} from './pin.js';
 import {RefreshSchedule} from './refresh.js';
-import {dayFromTrend,groupHoldings,matchCore,validCore,CORE_FILE} from './holding-detail.js';
+import {holdingPeriod,periodLabel,dayFromTrend,groupHoldings,matchCore,validCore,CORE_FILE} from './holding-detail.js';
 import {PortfolioCache,samePortfolio} from './cache.js';
 import {buildPortfolio,numeric} from './model.js';
 import {DriveReader,folderId} from './drive.js';
@@ -396,7 +396,7 @@ function dayBar(cell,info,max){
  cell.title=(info.live?'Live quote':'Last saved close'+(info.since?' ('+info.since+')':''))+' · '+signedPct(info.pct)+(numeric(info.amount)?' · '+money(info.amount):'');
  cell.append(track,text('small',signedPct(info.pct),info.pct<0?'loss':'gain'));
 }
-const svgEl=(name,attrs)=>{const el=document.createElementNS('http://www.w3.org/2000/svg',name);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);return el;};
+const svgEl=(name,attrs={})=>{const el=document.createElementNS('http://www.w3.org/2000/svg',name);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);return el;};
 function trendSvg(t,width,height){
  const g=trendGeometry(t.points,{width,height}),svg=svgEl('svg',{viewBox:`0 0 ${width} ${height}`,class:'trend-svg','aria-hidden':'true'});
  for(const [d,cls] of [[g.dma,'trend-dma'],[g.close,'trend-close']])if(d)svg.append(svgEl('path',{d,class:cls}));
@@ -408,6 +408,34 @@ function trendChart(cell,r){
  const price=numeric(r.value)&&r.quantity>0?r.value/r.quantity:null,gap=dmaGap(t,price),last=t.points.at(-1);
  cell.title=`${r.name}: closes ${t.points[0][0]} to ${last[0]}${numeric(last[2])?' · 200 DMA ₹'+last[2].toFixed(2):' · not enough days for a 200 DMA'}`;
  cell.append(trendSvg(t,96,28),text('small',numeric(gap)?(gap>=0?'+':'')+gap.toFixed(1)+'% vs 200D':'200D n/a',numeric(gap)?(gap<0?'loss':'gain'):'fine'));
+}
+// XIRR is per year, so it needs the time behind it: a timeline of the purchase lots (flat marks sized by
+// cost) with the cost-weighted average date, and the actual gain so far next to the annualised figure.
+function holdFigure(r){
+ const h=r.hold,W=520,H=64,P=10,t0=Date.parse(h.first+'T00:00:00Z'),t1=Date.parse(h.asOf+'T00:00:00Z'),span=Math.max(1,t1-t0);
+ const x=d=>P+(Date.parse(d+'T00:00:00Z')-t0)/span*(W-2*P),maxCost=Math.max(...h.lots.map(l=>l.cost));
+ const fig=text('figure','','hold-fig'),sv=svgEl('svg',{viewBox:`0 0 ${W} ${H}`,class:'hold-svg',role:'img','aria-label':`Purchase lots from ${h.first} to ${h.asOf}; average age ${periodLabel(h.avgDays)}`});
+ sv.append(svgEl('rect',{x:P,y:34,width:W-2*P,height:3,class:'hold-axis'}));
+ const marks=h.lots.map(l=>{const side=4+Math.sqrt(l.cost/maxCost)*10,m=svgEl('rect',{x:x(l.date)-side/2,y:35.5-side/2,width:side,height:side,class:'hold-lot'});sv.append(m);return m;});
+ const ax=x(h.avgDate);sv.append(svgEl('rect',{x:ax-1,y:14,width:2,height:44,class:'hold-avg'}));
+ const lab=(txt,px,anchor,y)=>{const e=svgEl('text',{x:px,y,'text-anchor':anchor,class:'hold-label'});e.textContent=txt;sv.append(e);};
+ lab('average '+periodLabel(h.avgDays),Math.min(Math.max(ax,70),W-70),'middle',10);lab(day(h.first)+' '+h.first.slice(0,4),P,'start',62);lab('today',W-P,'end',62);
+ // Pointing at or touching the timeline picks the nearest purchase lot; its figures show in the line above.
+ const read=text('div','','dc-read hold-read'),cur=svgEl('rect',{y:8,width:1.5,height:52,class:'hold-cur',visibility:'hidden'});sv.append(cur);
+ const sum=()=>read.replaceChildren(text('strong',h.lots.length+(h.lots.length===1?' purchase':' purchases')),text('span',money(h.cost)+' · average '+periodLabel(h.avgDays)+' held'),text('span','touch the timeline for a day'));
+ const ordered=h.lots.map((l,i)=>({...l,i})).sort((a,b)=>a.date.localeCompare(b.date));let run=0;for(const l of ordered){run+=l.cost;l.sofar=run;}
+ const pick=e=>{const rect=sv.getBoundingClientRect(),px=(e.clientX-rect.left)/rect.width*W;let best=ordered[0];for(const l of ordered)if(Math.abs(x(l.date)-px)<Math.abs(x(best.date)-px))best=l;
+  marks.forEach((m,i)=>m.classList.toggle('hold-lot-on',i===best.i));cur.setAttribute('x',x(best.date)-0.75);cur.setAttribute('visibility','visible');
+  const age=(Date.parse(h.asOf+'T00:00:00Z')-Date.parse(best.date+'T00:00:00Z'))/86400000;
+  read.replaceChildren(text('strong',day(best.date)+' '+best.date.slice(0,4)),text('span',money(best.cost)+' bought · held '+periodLabel(age)),text('span','invested so far '+money(best.sofar)));};
+ sv.addEventListener('pointermove',pick);sv.addEventListener('pointerdown',pick);
+ sv.addEventListener('pointerleave',()=>{marks.forEach(m=>m.classList.remove('hold-lot-on'));cur.setAttribute('visibility','hidden');sum();});sum();
+ const bars=text('div','','hold-bars'),max=Math.max(Math.abs(r.xirr),Math.abs(h.actualPct),1);
+ for(const [k,v,note] of [['Gain so far',h.actualPct,'on '+money(h.cost)+' bought, in '+periodLabel(h.avgDays)+' on average'],['XIRR, per year',r.xirr,'the yearly rate that fits the dated purchases']]){
+  const row=text('div','','hold-bar'),track=text('span','','hold-track'),fill=text('i','',v<0?'hold-loss':'hold-gain');fill.style.width=(Math.abs(v)/max*100).toFixed(1)+'%';track.append(fill);
+  row.append(text('span',k,'hold-k'),track,text('strong',pct(v),v<0?'loss':'gain'),text('small',note,'fine'));bars.append(row);
+ }
+ fig.append(text('h4','Return and time held'),read,sv,bars,text('figcaption',`Marks = purchase lots (size = amount; touch or hover one for its date and amount); the gold line is the cost-weighted average date, so the average rupee has been invested for ${periodLabel(h.avgDays)} (first buy ${day(h.first)} ${h.first.slice(0,4)}).`,'fine'));return fig;
 }
 // Larger price chart for the detail card: closes and the 200-day average with the six-month high and
 // low marked on the axis; pointing at (or touching) the chart shows that day's close and 200 DMA.
@@ -476,6 +504,7 @@ function fillHoldingDialog(r,p,total,targetShare){
   }
   box.append(sec);
  }
+ if(r.hold&&numeric(r.xirr))box.append(holdFigure(r));   // last, below the dividends
  $('holding-dialog-body').replaceChildren(summary,bar,box);
 }
 $('holding-dialog-close').addEventListener('click',()=>$('holding-dialog').close());
@@ -535,7 +564,6 @@ function coreGroups(held){
  const sats=(coreList?.satellites||[]).map(l=>({id:l.partition,name:l.name,list:l,...(m2=>({keys:m2.keys,unmatched:m2.unmatched}))(matchCore(held,l))}));
  return {split:groupHoldings(held,own?coreKeys:m.keys,sats),own,coreUnmatched:own?[]:m.unmatched,sats};
 }
-function setCore(keys){coreKeys=keys;const ok=saveCore($('client-id').value.trim(),selectedRoot,keys);$('core-save-status').textContent=ok?'Choice saved in this browser':'Browser storage blocked; the choice lasts for this page only.';renderCoreSat(current());}
 // One group's totals: today's move pooled from each holding's live or saved-close change, best and weakest.
 function sideStats(rows){
  let dayAmount=0,dayBase=0;for(const r of rows){const d=dayInfo(r);if(d&&numeric(d.amount)&&numeric(r.value)){dayAmount+=d.amount;dayBase+=r.value-d.amount;}}
@@ -544,28 +572,26 @@ function sideStats(rows){
 }
 const planetFill=ret=>!numeric(ret)?'hsl(200 8% 40%)':ret>=0?`hsl(155 52% ${30+Math.min(ret,40)/40*18}%)`:`hsl(8 62% ${34+Math.min(-ret,40)/40*16}%)`;
 const compactMoney=v=>{if(!numeric(v))return '—';const a=Math.abs(v),s=v<0?'−':'+';return s+'₹'+(a>=1e7?(a/1e7).toFixed(2)+'Cr':a>=1e5?(a/1e5).toFixed(2)+'L':a>=1e3?(a/1e3).toFixed(1)+'k':Math.round(a));};
-function planetSvg(split,satColors){
- const W=400,C=200,coreG=split.groups[0],sats=split.groups.slice(1);
- const el=svg('svg',{viewBox:`0 0 ${W} ${W}`,class:'planets',role:'group','aria-label':'Core planet with its satellites'});
- const defs=svg('defs'),grad=svg('radialGradient',{id:'coreGrad',cx:'35%',cy:'30%',r:'80%'});grad.append(svg('stop',{offset:'0%','stop-color':'#7db5f5'}),svg('stop',{offset:'100%','stop-color':'#2a5fa8'}));defs.append(grad);el.append(defs);
- const orbit=sats.length?138:0;if(orbit)el.append(svg('circle',{cx:C,cy:C,r:orbit,class:'orbit'}));
- const coreR=80,k=coreG.value>0?coreR/Math.sqrt(coreG.value):1;
+function planetSvg(split){
+ const coreG=split.groups[0],sats=split.groups.slice(1),coreR=84,k=coreG.value>0?coreR/Math.sqrt(coreG.value):1;
  const pick=id=>{planetSel=id;renderCoreSat(current());};
- const planet=(g,x,y,rad,fill,lines,cls)=>{
-  const label=`${g.name}: ${g.rows.length} holdings, ${money(g.value)}${numeric(g.returnPct)?', return '+pct(g.returnPct):''}`;
-  const n=svg('g',{class:'planet '+cls+(planetSel===g.id?' planet-on':''),tabindex:'0',role:'button','aria-label':label,'aria-pressed':String(planetSel===g.id)});
-  const c=svg('circle',{cx:x,cy:y,r:rad,fill}),t=svg('title');t.textContent=label;n.append(c,t);
-  // Stack the lines by their own size so a big figure never touches the label above it.
-  let cur=y-lines.reduce((t,[,sz])=>t+sz*1.2,0)/2;
-  lines.forEach(([txt,size,cls2])=>{const base=cur+size*0.95;cur+=size*1.2;const tx=svg('text',{x,y:base,'text-anchor':'middle',class:'planet-text '+(cls2||''),'font-size':size});tx.textContent=txt;n.append(tx);});
-  n.addEventListener('click',()=>pick(g.id));n.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick(g.id);}});return n;
- };
- // Satellites on one orbit, spread evenly, the first at the upper right.
- sats.forEach((g,i)=>{
-  const a=-Math.PI/4+i*(2*Math.PI/Math.max(1,sats.length)),r=Math.max(34,Math.min(58,k*Math.sqrt(Math.max(g.value,0)))),x=C+orbit*Math.cos(a),y=C+orbit*Math.sin(a);
-  el.append(planet(g,x,y,r,g.rows.length?planetFill(g.returnPct):'#2a3236',[[g.name.slice(0,10),12,'planet-name'],[g.rows.length?(numeric(g.returnPct)?pct(g.returnPct):'—'):'none held',12,''],[g.rows.length?compactMoney(g.pnl):'',10,'planet-sub']],'planet-sat'));
- });
- el.append(planet(coreG,C,C,coreR,'url(#coreGrad)',[['CORE',12,'planet-name'],[numeric(split.groups[0].share)?split.groups[0].share.toFixed(0)+'%':'—',26,'planet-big'],[numeric(coreG.returnPct)?pct(coreG.returnPct):'—',13,''],[compactMoney(coreG.pnl),11,'planet-sub']],'planet-core'));
+ // Flat solid circles, packed tight around Core; the view box is cropped to what is drawn so the
+ // picture fills its card instead of leaving empty orbit space.
+ const items=[],ring=sats.length?coreR+Math.max(...sats.map(g=>Math.max(38,Math.min(60,k*Math.sqrt(Math.max(g.value,0))))))+10:0;
+ sats.forEach((g,i)=>{const a=-Math.PI/4+i*(2*Math.PI/Math.max(1,sats.length)),r=Math.max(38,Math.min(60,k*Math.sqrt(Math.max(g.value,0))));items.push({g,r,x:ring*Math.cos(a),y:ring*Math.sin(a),sat:true});});
+ items.push({g:coreG,r:coreR,x:0,y:0,sat:false});
+ const x0=Math.min(...items.map(q=>q.x-q.r))-4,x1=Math.max(...items.map(q=>q.x+q.r))+4,y0=Math.min(...items.map(q=>q.y-q.r))-4,y1=Math.max(...items.map(q=>q.y+q.r))+4;
+ const el=svg('svg',{viewBox:`${x0.toFixed(1)} ${y0.toFixed(1)} ${(x1-x0).toFixed(1)} ${(y1-y0).toFixed(1)}`,class:'planets',role:'group','aria-label':'Core and its satellites'});
+ for(const q of items){
+  const g=q.g,label=`${g.name}: ${g.rows.length} holdings, ${money(g.value)}${numeric(g.returnPct)?', return '+pct(g.returnPct):''}`;
+  const n=svg('g',{class:'planet '+(q.sat?'planet-sat':'planet-core')+(planetSel===g.id?' planet-on':''),tabindex:'0',role:'button','aria-label':label,'aria-pressed':String(planetSel===g.id)});
+  const c=svg('circle',{cx:q.x,cy:q.y,r:q.r,fill:q.sat?(g.rows.length?planetFill(g.returnPct):'#2a3236'):CORE_COLOR}),t=svg('title');t.textContent=label;n.append(c,t);
+  const lines=q.sat?[[g.name.slice(0,10),13,'planet-name'],[g.rows.length?(numeric(g.returnPct)?pct(g.returnPct):'—'):'none held',13,''],[g.rows.length?compactMoney(g.pnl):'',11,'planet-sub']]
+   :[['CORE',13,'planet-name'],[numeric(g.share)?g.share.toFixed(0)+'%':'—',30,'planet-big'],[numeric(g.returnPct)?pct(g.returnPct):'—',15,''],[compactMoney(g.pnl),12,'planet-sub']];
+  let cur=q.y-lines.reduce((s,[,sz])=>s+sz*1.2,0)/2;
+  for(const [txt,size,cls2] of lines){const base=cur+size*0.95;cur+=size*1.2;const tx=svg('text',{x:q.x,y:base,'text-anchor':'middle',class:'planet-text '+(cls2||''),'font-size':size});tx.textContent=txt;n.append(tx);}
+  n.addEventListener('click',()=>pick(g.id));n.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick(g.id);}});el.append(n);
+ }
  return el;
 }
 function groupPanel(g,colour,partial){
@@ -610,27 +636,43 @@ function renderCoreSat(p){
   // Show the tapped planet's panel (on a phone it is below the fold).
   if(planetScroll){planetScroll=false;side.querySelector('.side-on')?.scrollIntoView({block:'nearest',behavior:'smooth'});}
  }
- $('core-market').hidden=!coreList||!own;
- const dlg=$('core-dialog');if(!dlg.open)return;
- const list=$('core-list');list.replaceChildren();
- const q=coreQuery.trim().toLowerCase();
- $('core-count').textContent=chosen.size+' Core of '+held.length+' holdings';
- for(const r of held.filter(r=>(r.name+' '+r.key).toLowerCase().includes(q))){
-  const label=text('label','','core-choice'),box=document.createElement('input');box.type='checkbox';box.checked=chosen.has(r.key);
-  box.addEventListener('change',()=>{const next=new Set(chosen);box.checked?next.add(r.key):next.delete(r.key);setCore([...next]);});
-  label.append(box,text('span',r.name,'core-name'),text('span',numeric(r.weight)?r.weight.toFixed(1)+'%':'—','core-weight'));list.append(label);
- }
 }
 let planetScroll=false;
 // Picking a planet scrolls its panel into view after the redraw.
 document.addEventListener('click',e=>{if(e.target.closest?.('.planet'))planetScroll=true;},true);
-$('core-toggle').addEventListener('click',()=>{const d=$('core-dialog');if(!d.open)d.showModal();if(store)renderCoreSat(current());$('core-search').focus({preventScroll:true});});
-$('core-dialog-close').addEventListener('click',()=>$('core-dialog').close());
-$('core-dialog').addEventListener('click',e=>{if(e.target===e.currentTarget)$('core-dialog').close();});
-$('core-search').addEventListener('input',event=>{coreQuery=event.target.value;if(store)renderCoreSat(current());});
-$('core-market').addEventListener('click',()=>{coreKeys=null;saveCore($('client-id').value.trim(),selectedRoot,null);$('core-save-status').textContent='Using the Market Core list';renderCoreSat(current());});
-$('core-bm').addEventListener('click',()=>{const p=current();setCore(p.positions.filter(r=>r.bmState==='member').map(r=>r.key));});
-$('core-clear').addEventListener('click',()=>setCore([]));
+// Changing Core is deliberate: a confirmation step, edits staged in a draft, and nothing applies until Save.
+let coreDraft=null;
+const heldNow=()=>current().positions.filter(r=>!r.placeholder&&numeric(r.value)&&r.value>0);
+const marketKeys=()=>coreList?matchCore(heldNow(),coreList.core).keys:[];
+const sameSet=(a,b)=>a.size===b.size&&[...a].every(x=>b.has(x));
+function coreStep(n){$('core-step1').hidden=n!==1;$('core-step2').hidden=n!==2;$('core-dialog-title').textContent=n===1?'Change the Core list':'Choose Core holdings';}
+function renderDraft(){
+ const held=heldNow(),q=coreQuery.trim().toLowerCase(),list=$('core-list');list.replaceChildren();
+ const base=new Set(coreGroups(held).split.groups[0].rows.map(r=>r.key));
+ const status=()=>{$('core-count').textContent=coreDraft.size+' Core of '+held.length+' holdings'+(sameSet(coreDraft,base)?'':' · unsaved changes');$('core-save').disabled=sameSet(coreDraft,base);};
+ status();
+ for(const r of held.filter(r=>(r.name+' '+r.key).toLowerCase().includes(q))){
+  const label=text('label','','core-choice'),box=document.createElement('input');box.type='checkbox';box.checked=coreDraft.has(r.key);
+  box.addEventListener('change',()=>{box.checked?coreDraft.add(r.key):coreDraft.delete(r.key);status();});
+  label.append(box,text('span',r.name,'core-name'),text('span',numeric(r.weight)?r.weight.toFixed(1)+'%':'—','core-weight'));list.append(label);
+ }
+ $('core-market').hidden=!coreList;
+}
+$('core-toggle').addEventListener('click',()=>{coreDraft=null;coreQuery='';$('core-search').value='';$('core-save-status').textContent='';$('core-count').textContent='';coreStep(1);$('core-dialog').showModal();});
+$('core-continue').addEventListener('click',()=>{coreDraft=new Set(coreGroups(heldNow()).split.groups[0].rows.map(r=>r.key));coreStep(2);renderDraft();$('core-search').focus({preventScroll:true});});
+for(const id of ['core-cancel1','core-cancel2','core-dialog-close'])$(id).addEventListener('click',()=>$('core-dialog').close());
+$('core-dialog').addEventListener('close',()=>{coreDraft=null;});
+$('core-search').addEventListener('input',event=>{coreQuery=event.target.value;if(coreDraft)renderDraft();});
+$('core-market').addEventListener('click',()=>{coreDraft=new Set(marketKeys());renderDraft();});
+$('core-bm').addEventListener('click',()=>{coreDraft=new Set(current().positions.filter(r=>r.bmState==='member').map(r=>r.key));renderDraft();});
+$('core-clear').addEventListener('click',()=>{coreDraft=new Set();renderDraft();});
+$('core-save').addEventListener('click',()=>{
+ if(!coreDraft)return;const keys=[...coreDraft];
+ // Saving exactly the Market list drops the override, so later Market updates flow in again.
+ if(coreList&&sameSet(coreDraft,new Set(marketKeys()))){coreKeys=null;saveCore($('client-id').value.trim(),selectedRoot,null);}
+ else{coreKeys=keys;saveCore($('client-id').value.trim(),selectedRoot,keys);}
+ $('core-dialog').close();renderCoreSat(current());
+});
 // BM weights: each constituent's target next to your current share of BM holdings.
 function renderBmWeights(p){
  const card=$('bm-card'),list=$('bm-weights');card.hidden=!p.bm?.available;list.replaceChildren();if(card.hidden)return;

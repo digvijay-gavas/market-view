@@ -3,7 +3,7 @@ import {openHoldingsXirr} from './xirr.js';
 import {attachBm} from './bm.js';
 import {MV_DATASETS,validateMv} from './mv-data.js';
 import {instrumentIsins} from './instruments.js';
-import {dayFromRows,dividendsByIsin,dividendSummary,resolveIsin} from './holding-detail.js';
+import {holdingPeriod,dayFromRows,dividendsByIsin,dividendSummary,resolveIsin} from './holding-detail.js';
 // Market store v1 reader. All fixtures in tests are synthetic.
 export const SNAPSHOT = /^\d{8}T\d{6}Z__[0-9a-f]{12}\.json$/;
 export const numeric = x => typeof x === 'number' && Number.isFinite(x);
@@ -95,7 +95,7 @@ export function buildPortfolio(snapshots, dividendSnapshots = [], account = '', 
   const payouts=dividendsByIsin([...credits.values()]);
   const enriched=positions.map((p,i)=>{
     const isin=resolveIsin(p,{known:instrumentIsins,reports,credits:[...credits.values()]});
-    return {...p,symbol:grouped.get(p.key).rows.map(r=>r.symbol).find(Boolean)||null,weight:weights[i],returnPct:percentage(p.pnl,p.cost),xirr:annualised.byHolding?.get(p.key)??null,isin,payouts:dividendSummary(isin?payouts.get(isin):null,p.cost)};
+    return {...p,symbol:grouped.get(p.key).rows.map(r=>r.symbol).find(Boolean)||null,weight:weights[i],returnPct:percentage(p.pnl,p.cost),xirr:annualised.byHolding?.get(p.key)??null,hold:holdingPeriod(annualised.lotsByHolding?.get(p.key)),isin,payouts:dividendSummary(isin?payouts.get(isin):null,p.cost)};
   });
   const bm=attachBm(enriched,smallcases);
   return {bm:bm.bm,xirr:numeric(annualised.rate)?annualised.rate*100:null,xirrReason:annualised.reason,xirrCoverage:annualised.coverage,xirrExcluded:annualised.excluded||[],xirrAdjusted:annualised.adjusted||[],cashEquivalent,goldValue,goldWeight:percentage(goldValue,value),otherHoldingsValue,cashWeight:percentage(cashEquivalent,value),accounts,positions:bm.positions,value,cost,pnl,returnPct:percentage(pnl,cost),dividends:dividendSnapshots.some(s=>selectedAccounts.has(s.partition))?sum([...credits.values()].map(r=>r.amount)):null,dividendAccounts:[...new Set(dividendSnapshots.filter(s=>selectedAccounts.has(s.partition)).map(s=>s.partition))],top5:positions.length&&numeric(value)?percentage(sum(positions.slice(0,5).map(p=>p.value??0)),value):null,incomplete:positions.filter(p=>!numeric(p.value)||!numeric(p.cost)).length};
