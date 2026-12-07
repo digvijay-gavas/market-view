@@ -372,4 +372,5 @@
 .corsat-head{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;margin:0 0 6px}.corsat-head h3{margin:0;font-size:16px}
 button.quiet{min-height:32px;padding:4px 10px;font-size:12px;background:transparent;border-color:transparent;color:var(--muted);text-decoration:underline;text-underline-offset:3px}button.quiet:hover{color:var(--text)}
 .core-step p{margin:0 0 10px}.core-step .row{display:flex;flex-wrap:wrap;gap:8px}.core-actions{margin-top:10px}
-.hold-cur{fill:#fff}.hold-lot-on{fill:#fff}.hold-svg{touch-action:pan-y;cursor:crosshair}.hold-read{margin:2px 0 6px}
+.hold-cur{fill:#fff}.hold-lot-on{stroke:#fff;stroke-width:2}.hold-svg{touch-action:pan-y;cursor:crosshair}.hold-read{margin:2px 0 6px}
+.hold-who{display:flex;flex-wrap:wrap;gap:4px 14px;margin:2px 0 6px;font-size:12px}.hold-who-item{display:inline-flex;align-items:center;gap:6px}

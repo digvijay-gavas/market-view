@@ -53,11 +53,11 @@ export function openHoldingsXirr(snapshots,reports=[]){
    if(!number(current)){skip('current value missing');continue;}
    value+=current;included++;costIncluded+=holding.invested;
    const mine=each.get(holding.groww_slug)||each.set(holding.groww_slug,{flows:[],value:0}).get(holding.groww_slug);mine.value+=current;
-   for(const lot of lots){flows.push({date:lot.buy_date,amount:-lot.buy_value*scale});mine.flows.push({date:lot.buy_date,amount:-lot.buy_value*scale});}
+   for(const lot of lots){flows.push({date:lot.buy_date,amount:-lot.buy_value*scale});mine.flows.push({date:lot.buy_date,amount:-lot.buy_value*scale,account:snapshot.partition,quantity:lot.quantity});}
   }
  }
  // Each stock on its own (all accounts pooled), same lots and terminal value as the portfolio figure.
- const byHolding=new Map(),lotsByHolding=new Map();for(const [slug,m] of each){const r=xirr([...m.flows,{date,amount:m.value}]);if(number(r)){byHolding.set(slug,r*100);lotsByHolding.set(slug,{asOf:date,value:m.value,lots:m.flows.map(f=>({date:f.date,cost:-f.amount}))});}}
+ const byHolding=new Map(),lotsByHolding=new Map();for(const [slug,m] of each){const r=xirr([...m.flows,{date,amount:m.value}]);if(number(r)){byHolding.set(slug,r*100);lotsByHolding.set(slug,{asOf:date,value:m.value,lots:m.flows.map(f=>({date:f.date,cost:-f.amount,account:f.account,quantity:f.quantity}))});}}
  const coverage={included,total,costShare:costTotal>0?costIncluded/costTotal:0};
  if(!included)return {...missing(excluded.length?'No holding has purchase lots matching its current quantity and cost.':'No holdings to calculate.'),coverage};
  if(coverage.costShare<MIN_COVERAGE)return {...missing(`Only ${Math.round(coverage.costShare*100)}% of cost has matching purchase lots; refresh the P&L reports.`),coverage};

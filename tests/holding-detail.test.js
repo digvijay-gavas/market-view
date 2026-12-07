@@ -110,3 +110,16 @@ test('equivalent holding period is the cost-weighted average age; actual gain us
  assert.equal(holdingPeriod({asOf:'2026-12-07',value:1,lots:[]}),null);assert.equal(holdingPeriod(null),null);
  assert.equal(periodLabel(20),'20 days');assert.equal(periodLabel(183),'6.0 months');assert.equal(periodLabel(800),'2.2 years');
 });
+
+test('each purchase lot keeps the account that bought it',()=>{
+ const holdings=[{groww_slug:'syn-a',name:'Synthetic A',qty:10,invested:1000,current_value:1100,ltp:110}];
+ const mk=p=>({partition:p,as_of:'2026-12-07',captured_at:'2026-12-07T15:00:00Z',tables:{holdings:holdings.map(h=>({...h,qty:5,invested:500,current_value:550}))}});
+ const rep=p=>({partition:p,as_of:'2026-12-06',captured_at:'2026-12-06T15:00:00Z',tables:{open_lots:[{isin:'SYN0A',stock_name:'Synthetic A',buy_date:'2025-12-07',quantity:5,buy_value:500}]}});
+ const r=openHoldingsXirr([mk('one'),mk('two')],[rep('one'),rep('two')]);
+ assert.deepEqual(holdingPeriod(r.lotsByHolding.get('syn-a')).lots.map(l=>l.account).sort(),['one','two']);
+});
+
+test('lots carry quantity so the buy price can be shown',()=>{
+ const h=holdingPeriod({asOf:'2026-12-07',value:600,lots:[{date:'2026-01-07',cost:500,account:'one',quantity:5},{date:'2026-02-07',cost:100,account:'two',quantity:0}]});
+ assert.equal(h.lots[0].quantity,5);assert.equal(h.lots[1].quantity,null);
+});

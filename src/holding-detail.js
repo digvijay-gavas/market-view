@@ -107,6 +107,6 @@ export function holdingPeriod(h){
  const asOf=dayNo(h.asOf),lots=h.lots.filter(l=>num(l.cost)&&l.cost>0&&DAY.test(l.date)&&dayNo(l.date)<=asOf);
  const cost=lots.reduce((s,l)=>s+l.cost,0);if(!lots.length||!(cost>0))return null;
  const avgDays=lots.reduce((s,l)=>s+l.cost*(asOf-dayNo(l.date)),0)/cost,first=lots.map(l=>l.date).sort()[0];
- return {asOf:h.asOf,first,avgDays,avgDate:new Date((asOf-avgDays)*86400000).toISOString().slice(0,10),spanDays:asOf-dayNo(first),cost,value:h.value,actualPct:(h.value/cost-1)*100,lots:lots.map(l=>({date:l.date,cost:l.cost}))};
+ return {asOf:h.asOf,first,avgDays,avgDate:new Date((asOf-avgDays)*86400000).toISOString().slice(0,10),spanDays:asOf-dayNo(first),cost,value:h.value,actualPct:(h.value/cost-1)*100,lots:lots.map(l=>({date:l.date,cost:l.cost,account:l.account||null,quantity:num(l.quantity)&&l.quantity>0?l.quantity:null}))};
 }
 export const periodLabel=days=>days<45?Math.max(1,Math.round(days))+' days':days<540?(days/30.4375).toFixed(1)+' months':(days/365.25).toFixed(1)+' years';

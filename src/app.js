@@ -5,7 +5,7 @@ import {LivePrices,LIVE_MODES,applyQuotes,holdingItems} from './live-prices.js';
 import {PriceLog} from './price-log.js';
 import {HISTORY_FILE,validHistory,historySeries,chartGeometry,RANGES,rangeStart,availableRanges,benchmarkSeries} from './history.js';
 import {TRENDS_FILE,validTrends,dmaGap,trendGeometry,holdingBar,bmTargetShare} from './trends.js';
-import {raceScale,raceProgress,shortAgo,accountColors,donutSlices,ACCOUNT_COLORS} from './charts.js';
+import {raceScale,raceProgress,shortAgo,accountColors,donutSlices,ACCOUNT_COLORS,OTHER_COLOR} from './charts.js';
 import {decryptClientId,rememberUnlock,restoreUnlock,touchUnlock,forgetUnlock} from './pin.js';
 import {RefreshSchedule} from './refresh.js';
 import {holdingPeriod,periodLabel,dayFromTrend,groupHoldings,matchCore,validCore,CORE_FILE} from './holding-detail.js';
@@ -416,7 +416,9 @@ function holdFigure(r){
  const x=d=>P+(Date.parse(d+'T00:00:00Z')-t0)/span*(W-2*P),maxCost=Math.max(...h.lots.map(l=>l.cost));
  const fig=text('figure','','hold-fig'),sv=svgEl('svg',{viewBox:`0 0 ${W} ${H}`,class:'hold-svg',role:'img','aria-label':`Purchase lots from ${h.first} to ${h.asOf}; average age ${periodLabel(h.avgDays)}`});
  sv.append(svgEl('rect',{x:P,y:34,width:W-2*P,height:3,class:'hold-axis'}));
- const marks=h.lots.map(l=>{const side=4+Math.sqrt(l.cost/maxCost)*10,m=svgEl('rect',{x:x(l.date)-side/2,y:35.5-side/2,width:side,height:side,class:'hold-lot'});sv.append(m);return m;});
+ // Each account has its own colour (the same as in the account allocation), so who bought what is visible.
+ const colours=accountColors(allAccountNames()),colourOf=a=>colours.get(a)||OTHER_COLOR;
+ const marks=h.lots.map(l=>{const side=4+Math.sqrt(l.cost/maxCost)*10,m=svgEl('rect',{x:x(l.date)-side/2,y:35.5-side/2,width:side,height:side,class:'hold-lot'});m.style.fill=colourOf(l.account);sv.append(m);return m;});
  const ax=x(h.avgDate);sv.append(svgEl('rect',{x:ax-1,y:14,width:2,height:44,class:'hold-avg'}));
  const lab=(txt,px,anchor,y)=>{const e=svgEl('text',{x:px,y,'text-anchor':anchor,class:'hold-label'});e.textContent=txt;sv.append(e);};
  lab('average '+periodLabel(h.avgDays),Math.min(Math.max(ax,70),W-70),'middle',10);lab(day(h.first)+' '+h.first.slice(0,4),P,'start',62);lab('today',W-P,'end',62);
@@ -427,7 +429,7 @@ function holdFigure(r){
  const pick=e=>{const rect=sv.getBoundingClientRect(),px=(e.clientX-rect.left)/rect.width*W;let best=ordered[0];for(const l of ordered)if(Math.abs(x(l.date)-px)<Math.abs(x(best.date)-px))best=l;
   marks.forEach((m,i)=>m.classList.toggle('hold-lot-on',i===best.i));cur.setAttribute('x',x(best.date)-0.75);cur.setAttribute('visibility','visible');
   const age=(Date.parse(h.asOf+'T00:00:00Z')-Date.parse(best.date+'T00:00:00Z'))/86400000;
-  read.replaceChildren(text('strong',day(best.date)+' '+best.date.slice(0,4)),text('span',money(best.cost)+' bought · held '+periodLabel(age)),text('span','invested so far '+money(best.sofar)));};
+  read.replaceChildren(text('strong',day(best.date)+' '+best.date.slice(0,4)),text('span',(best.quantity?number(best.quantity)+' shares @ ₹'+(best.cost/best.quantity).toLocaleString('en-IN',{maximumFractionDigits:2})+' = ':'')+money(best.cost)+(best.account?' · bought by '+best.account:'')+' · held '+periodLabel(age)),text('span','invested so far '+money(best.sofar)));};
  sv.addEventListener('pointermove',pick);sv.addEventListener('pointerdown',pick);
  sv.addEventListener('pointerleave',()=>{marks.forEach(m=>m.classList.remove('hold-lot-on'));cur.setAttribute('visibility','hidden');sum();});sum();
  const bars=text('div','','hold-bars'),max=Math.max(Math.abs(r.xirr),Math.abs(h.actualPct),1);
@@ -435,7 +437,9 @@ function holdFigure(r){
   const row=text('div','','hold-bar'),track=text('span','','hold-track'),fill=text('i','',v<0?'hold-loss':'hold-gain');fill.style.width=(Math.abs(v)/max*100).toFixed(1)+'%';track.append(fill);
   row.append(text('span',k,'hold-k'),track,text('strong',pct(v),v<0?'loss':'gain'),text('small',note,'fine'));bars.append(row);
  }
- fig.append(text('h4','Return and time held'),read,sv,bars,text('figcaption',`Marks = purchase lots (size = amount; touch or hover one for its date and amount); the gold line is the cost-weighted average date, so the average rupee has been invested for ${periodLabel(h.avgDays)} (first buy ${day(h.first)} ${h.first.slice(0,4)}).`,'fine'));return fig;
+ const who=text('div','','hold-who'),byAcc=new Map();for(const l of h.lots)byAcc.set(l.account||'unknown',(byAcc.get(l.account||'unknown')||0)+l.cost);
+ for(const [a,c] of [...byAcc].sort((p,q)=>q[1]-p[1])){const sp=text('span','','hold-who-item'),k=text('i','','donut-key');k.style.background=colourOf(a);sp.append(k,text('span',a+' '+money(c)));who.append(sp);}
+ fig.append(text('h4','Return and time held'),read,sv,who,bars,text('figcaption',`Marks = purchase lots (size = amount, colour = the account that bought it; touch or hover one for its date, amount and buyer); the gold line is the cost-weighted average date, so the average rupee has been invested for ${periodLabel(h.avgDays)} (first buy ${day(h.first)} ${h.first.slice(0,4)}).`,'fine'));return fig;
 }
 // Larger price chart for the detail card: closes and the 200-day average with the six-month high and
 // low marked on the axis; pointing at (or touching) the chart shows that day's close and 200 DMA.
