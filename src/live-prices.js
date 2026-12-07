@@ -35,7 +35,7 @@ export function applyQuotes(snapshots,quotes){
  if(!quotes?.size)return snapshots;
  return snapshots.map(s=>{
   const rows=s.tables?.holdings;if(!rows)return s;let changed=false;
-  const holdings=rows.map(r=>{const q=quotes.get(String(r.groww_slug||'').toLowerCase());if(!q)return r;changed=true;return {...r,ltp:q.ltp,current_value:num(r.qty)?q.ltp*r.qty:r.current_value};});
+  const holdings=rows.map(r=>{const q=quotes.get(String(r.groww_slug||'').toLowerCase());if(!q)return r;changed=true;return {...r,ltp:q.ltp,day_change_perc:num(q.day_change_perc)?q.day_change_perc:r.day_change_perc,current_value:num(r.qty)?q.ltp*r.qty:r.current_value};});
   return changed?{...s,tables:{...s.tables,holdings}}:s;
  });
 }

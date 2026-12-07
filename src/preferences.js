@@ -8,3 +8,10 @@ const selectionKey=(client,root)=>'marketView.accounts:'+client+':'+root;
 export function normalizeSelection(value){return value===null?null:Array.isArray(value)&&value.every(x=>typeof x==='string'&&/^[a-z0-9_-]+$/.test(x))?[...new Set(value)].sort():null;}
 export function restoreSelection(client,root,storage){try{return normalizeSelection(JSON.parse((storage??globalThis.localStorage).getItem(selectionKey(client,root))||'null'));}catch{return null;}}
 export function saveSelection(client,root,value,storage){try{(storage??globalThis.localStorage).setItem(selectionKey(client,root),JSON.stringify(normalizeSelection(value)));return true;}catch{return false;}}
+
+// Core holdings for the Core/Satellite split: the holding keys the user ticked, per client and folder.
+// null = never chosen. Kept in this browser only; the viewer never writes to the store.
+const coreKey=(client,root)=>'marketView.core:'+client+':'+root;
+export function normalizeCore(value){return Array.isArray(value)&&value.every(x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(x))?[...new Set(value)].sort():null;}
+export function restoreCore(client,root,storage){try{return normalizeCore(JSON.parse((storage??globalThis.localStorage).getItem(coreKey(client,root))||'null'));}catch{return null;}}
+export function saveCore(client,root,value,storage){try{(storage??globalThis.localStorage).setItem(coreKey(client,root),JSON.stringify(normalizeCore(value)));return true;}catch{return false;}}

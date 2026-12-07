@@ -2,6 +2,8 @@ import {validateProgressive} from './progressive.js';
 import {openHoldingsXirr} from './xirr.js';
 import {attachBm} from './bm.js';
 import {MV_DATASETS,validateMv} from './mv-data.js';
+import {instrumentIsins} from './instruments.js';
+import {dayFromRows,dividendsByIsin,dividendSummary,resolveIsin} from './holding-detail.js';
 // Market store v1 reader. All fixtures in tests are synthetic.
 export const SNAPSHOT = /^\d{8}T\d{6}Z__[0-9a-f]{12}\.json$/;
 export const numeric = x => typeof x === 'number' && Number.isFinite(x);
@@ -60,7 +62,7 @@ export function buildPortfolio(snapshots, dividendSnapshots = [], account = '', 
       const cost = numeric(r.invested) ? r.invested : numeric(quantity) && numeric(r.avg_price) ? quantity*r.avg_price : null;
       const value = numeric(r.current_value) ? r.current_value : numeric(quantity) && numeric(r.ltp) ? quantity*r.ltp : null;
       const pnl = numeric(value) && numeric(cost) ? value-cost : null;
-      return {key:r.groww_slug,name:r.name,quantity,cost,value,pnl,account:s.partition};
+      return {key:r.groww_slug,name:r.name,quantity,cost,value,pnl,account:s.partition,symbol:typeof r.symbol==='string'?r.symbol:null,dayPct:numeric(r.day_change_perc)?r.day_change_perc:null};
     });
     for (const r of rows) {
       const old = grouped.get(r.key) || {key:r.key,name:r.name,rows:[]};
@@ -70,7 +72,7 @@ export function buildPortfolio(snapshots, dividendSnapshots = [], account = '', 
   });
   const positions = [...grouped.values()].map(g => {
     const value=total(g.rows.map(r=>r.value)),cost=total(g.rows.map(r=>r.cost));
-    return {key:g.key,name:g.name,quantity:total(g.rows.map(r=>r.quantity)),value,cost,pnl:numeric(value)&&numeric(cost)?value-cost:null,accounts:[...new Set(g.rows.map(r=>r.account))],byAccount:g.rows.map(r=>({account:r.account,quantity:r.quantity,cost:r.cost,value:r.value}))};
+    return {key:g.key,name:g.name,quantity:total(g.rows.map(r=>r.quantity)),value,cost,pnl:numeric(value)&&numeric(cost)?value-cost:null,day:dayFromRows(g.rows.filter(r=>numeric(r.quantity)&&r.quantity>0)),accounts:[...new Set(g.rows.map(r=>r.account))],byAccount:g.rows.map(r=>({account:r.account,quantity:r.quantity,cost:r.cost,value:r.value}))};
   }).sort((a,b)=>(b.value??-Infinity)-(a.value??-Infinity));
   // User treats this specific ETF as their cash reserve; do not classify other liquid funds by fuzzy names.
   const isCash=p=>p.key==='zerodha-nifty-d-rate-liquid-etf'||p.key.trim().toUpperCase()==='LIQUIDCASE'||p.name.trim().toUpperCase()==='LIQUIDCASE';
@@ -85,11 +87,17 @@ export function buildPortfolio(snapshots, dividendSnapshots = [], account = '', 
   for(const s of dividendSnapshots.filter(s=>selectedAccounts.has(s.partition))) for(const r of s.tables.credits) {
     // Reports overlap. The account is essential: the same credit can occur in two accounts.
     const key=JSON.stringify([s.partition,r.isin,r.ex_date,r.shares,r.amount]);
-    credits.set(key,r);
+    credits.set(key,{...r,account:s.partition});
   }
   const weights=positions.map(p=>percentage(p.value,value));
   const annualised=openHoldingsXirr(selected,reports);
-  const bm=attachBm(positions.map((p,i)=>({...p,weight:weights[i],returnPct:percentage(p.pnl,p.cost)})),smallcases);
+  // Per-stock extras for the detail card: own XIRR, and dividend credits matched by ISIN.
+  const payouts=dividendsByIsin([...credits.values()]);
+  const enriched=positions.map((p,i)=>{
+    const isin=resolveIsin(p,{known:instrumentIsins,reports,credits:[...credits.values()]});
+    return {...p,symbol:grouped.get(p.key).rows.map(r=>r.symbol).find(Boolean)||null,weight:weights[i],returnPct:percentage(p.pnl,p.cost),xirr:annualised.byHolding?.get(p.key)??null,isin,payouts:dividendSummary(isin?payouts.get(isin):null,p.cost)};
+  });
+  const bm=attachBm(enriched,smallcases);
   return {bm:bm.bm,xirr:numeric(annualised.rate)?annualised.rate*100:null,xirrReason:annualised.reason,xirrCoverage:annualised.coverage,xirrExcluded:annualised.excluded||[],xirrAdjusted:annualised.adjusted||[],cashEquivalent,goldValue,goldWeight:percentage(goldValue,value),otherHoldingsValue,cashWeight:percentage(cashEquivalent,value),accounts,positions:bm.positions,value,cost,pnl,returnPct:percentage(pnl,cost),dividends:dividendSnapshots.some(s=>selectedAccounts.has(s.partition))?sum([...credits.values()].map(r=>r.amount)):null,dividendAccounts:[...new Set(dividendSnapshots.filter(s=>selectedAccounts.has(s.partition)).map(s=>s.partition))],top5:positions.length&&numeric(value)?percentage(sum(positions.slice(0,5).map(p=>p.value??0)),value):null,incomplete:positions.filter(p=>!numeric(p.value)||!numeric(p.cost)).length};
 }
 

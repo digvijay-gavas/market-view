@@ -191,3 +191,11 @@ Collector** once in `chrome://extensions` in each paired profile. Login and pair
 remain saved. The local runner has no credentials; authenticated account-specific
 tokens are still required. PINs, session data and runtime history remain outside
 Git under the private collector home. Collection does not submit buy/sell orders.
+
+### Per-stock XIRR, today's move, dividends, Core / Satellite
+
+- **XIRR per stock** (detail card): the same dated purchase lots and saved value as the portfolio XIRR, for that stock alone (accounts pooled). Unavailable when its lots do not match the holding.
+- **Today** (Holdings column and detail card): a bar around a centre line, green right for a gain and red left for a loss, with the %. It uses the live quote's day change when live prices are on; otherwise the last saved daily close from `_market-view-trends.json` (the tooltip says which). With neither it shows "—", never 0.
+- **Dividend payouts** (detail card): credits from the saved dividend reports, matched to the stock by ISIN (public map, else the ISIN its P&L lots carry under the same name). Stocks without a resolvable ISIN say so instead of showing 0. Coverage follows the saved reports; yield is on invested cost.
+- **Core / Satellite** (Allocation, shown first): drawn as a solar system. Core is the planet in the middle, each Satellite holding orbits it (area = value, green gain, red loss); tap a planet for its details; two panels give each side's value, return, today's move, best and weakest holding and its biggest holdings. Core is the Market app's Screener watchlist "core_watchlist": the collector copies its newest capture (names and exchange symbols only) to `_market-view-core.json` in market-view-data after the daily capture (`node automation/cli.mjs core` does just that copy). Holdings are matched by exchange symbol, then by the shortened Screener name; names that do not match one holding are listed, not guessed. Satellite = every other holding. "Choose Core holdings" overrides the list for this browser only ("Use Market Core list" goes back); nothing is written to Drive from the viewer.
+- **Detail card**: price chart with high and low on the axis and a day readout on hover or touch; BM target, current and gap on one line; account table, then dividend payouts at the bottom.

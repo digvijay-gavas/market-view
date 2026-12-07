@@ -104,3 +104,25 @@ export async function compileHistory(publisher,{instruments={},fetcher=fetch,del
  await store.jsonFile(TRENDS_FILE,store.rootId,buildTrends(closes,held,symbols,now));
  return {points:history.points.length,captures:captures.length,stocks:slugs.length,unpriced:missing.length,instruments:symbols};
 }
+
+// Watchlists: the Market app keeps Screener watchlists (dataset screener.watchlist, one partition
+// each). The "Core" one is the core holdings; every other list is a satellite. market-view reads only
+// its own folder, so each list's newest capture is copied there every day as names and exchange
+// symbols (no prices or ratios).
+export const CORE_FILE='_market-view-core.json';
+export async function copyCoreList(publisher,store,{now=new Date()}={}){
+ const FOLDER='application/vnd.google-apps.folder',SNAP=/^\d{8}T\d{6}Z__[0-9a-f]{12}\.json$/;
+ const top=(await publisher.children([publisher.rootId])).filter(f=>f.name==='screener.watchlist'&&f.mimeType===FOLDER);if(!top.length)return {copied:false,reason:'NO_WATCHLIST_DATASET'};
+ const lists=[];
+ for(const part of (await publisher.children(top.map(f=>f.id))).filter(f=>f.mimeType===FOLDER)){
+  const file=(await publisher.children([part.id])).filter(f=>SNAP.test(f.name)).sort((a,b)=>b.name.localeCompare(a.name))[0];if(!file)continue;
+  const doc=await publisher.readJSON(file),rows=doc?.tables?.rows;if(doc?.dataset!=='screener.watchlist'||!Array.isArray(rows))continue;
+  const stocks=rows.filter(r=>r&&typeof r.screener_name==='string'&&r.screener_name.trim()).map(r=>({symbol:typeof r.screener_symbol==='string'?r.screener_symbol.trim().toUpperCase():null,name:r.screener_name.trim()}));
+  const name=String(doc.meta?.watchlist||part.name.replace(/_watchlist$/,'')).trim();
+  lists.push({partition:part.name,name,role:part.name==='core_watchlist'?'core':'satellite',capturedAt:doc.captured_at,asOf:doc.as_of,stocks});
+ }
+ if(!lists.some(l=>l.role==='core'))return {copied:false,reason:'NO_CORE_WATCHLIST'};
+ lists.sort((a,b)=>(a.role==='core'?0:1)-(b.role==='core'?0:1)||a.name.localeCompare(b.name));
+ await store.jsonFile(CORE_FILE,store.rootId,{version:2,generatedAt:now.toISOString(),lists});
+ return {copied:true,lists:lists.map(l=>[l.name,l.role,l.stocks.length])};
+}

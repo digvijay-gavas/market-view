@@ -97,10 +97,18 @@ export async function history(home){
  try{
   const vault=await new Vault(home).open(),token=await accessToken(vault.data.google);
   const publisher=new Publisher(token,config.rootId,{cache:new FileBodyCache(home)});
-  const {compileHistory}=await import('./history.mjs'),{jsonGet}=await import('./prices.mjs');
+  const {compileHistory,copyCoreList}=await import('./history.mjs'),{jsonGet}=await import('./prices.mjs');
+  // Core list first and on its own: a Yahoo failure in the history below must not stop it.
+  let core;try{core=await copyCoreList(publisher,await publisher.marketViewData());}catch(error){if(error.authExpired)throw error;core={copied:false,reason:String(error.message||error).slice(0,80)};}
   const lookup=async slug=>{const head=(await jsonGet('https://groww.in/v1/api/stocks_data/v1/company/search_id/'+encodeURIComponent(slug)))?.header||{};return head.nseScriptCode||head.bseScriptCode?{symbol:String(head.nseScriptCode||head.bseScriptCode),exchange:head.nseScriptCode?'NSE':'BSE'}:null;};
   const result=await compileHistory(publisher,{instruments:state.instruments||{},lookup});
   const latest=await readJSON(join(home,'state.json'),{});latest.history={at:new Date().toISOString(),points:result.points,unpriced:result.unpriced};await atomicJSON(join(home,'state.json'),latest);
-  return {ran:true,...result,instruments:undefined};
+  return {ran:true,core,...result,instruments:undefined};
  }finally{await release();}
+}
+// Only the Core list (no prices fetched): `cli core`.
+export async function coreList(home){
+ const config=validateConfig(await readJSON(join(home,'config.json'),null)),vault=await new Vault(home).open(),token=await accessToken(vault.data.google);
+ const publisher=new Publisher(token,config.rootId,{cache:new FileBodyCache(home)}),{copyCoreList}=await import('./history.mjs');
+ return copyCoreList(publisher,await publisher.marketViewData());
 }

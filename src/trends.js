@@ -35,7 +35,7 @@ export function trendGeometry(points,{width=96,height=28,pad=2}={}){
  const x=i=>pad+(points.length<2?0:i*(width-2*pad)/(points.length-1)),y=v=>pad+(hi-v)*(height-2*pad)/span;
  // A gap (null DMA before a full window) starts a new subpath.
  const line=k=>{let d='',pen=false;points.forEach((p,i)=>{if(!num(p[k])){pen=false;return;}d+=(pen?'L':'M')+x(i).toFixed(1)+' '+y(p[k]).toFixed(1)+' ';pen=true;});return d.trim();};
- return {close:line(1),dma:line(2),last:[x(points.length-1),y(points.at(-1)[1])]};
+ return {close:line(1),dma:line(2),last:[x(points.length-1),y(points.at(-1)[1])],lo,hi,xy:points.map((p,i)=>[x(i),y(p[1])]),dmaXy:points.map((p,i)=>num(p[2])?[x(i),y(p[2])]:null),y};
 }
 // Holding bar: value share of the portfolio (fill) and where it would be at the average buying
 // price (cost share of the portfolio's current value). Scaled to the largest row so small
