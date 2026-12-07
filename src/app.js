@@ -412,34 +412,37 @@ function trendChart(cell,r){
 // XIRR is per year, so it needs the time behind it: a timeline of the purchase lots (flat marks sized by
 // cost) with the cost-weighted average date, and the actual gain so far next to the annualised figure.
 function holdFigure(r){
- const h=r.hold,W=520,H=64,P=10,t0=Date.parse(h.first+'T00:00:00Z'),t1=Date.parse(h.asOf+'T00:00:00Z'),span=Math.max(1,t1-t0);
+ const h=r.hold,W=520,H=124,P=10,AX=84,t0=Date.parse(h.first+'T00:00:00Z'),t1=Date.parse(h.asOf+'T00:00:00Z'),span=Math.max(1,t1-t0);
  const x=d=>P+(Date.parse(d+'T00:00:00Z')-t0)/span*(W-2*P),maxCost=Math.max(...h.lots.map(l=>l.cost));
  const fig=text('figure','','hold-fig'),sv=svgEl('svg',{viewBox:`0 0 ${W} ${H}`,class:'hold-svg',role:'img','aria-label':`Purchase lots from ${h.first} to ${h.asOf}; average age ${periodLabel(h.avgDays)}`});
- sv.append(svgEl('rect',{x:P,y:34,width:W-2*P,height:3,class:'hold-axis'}));
+ sv.append(svgEl('rect',{x:P,y:AX-1.5,width:W-2*P,height:3,class:'hold-axis'}));
  // Each account has its own colour (the same as in the account allocation), so who bought what is visible.
  const colours=accountColors(allAccountNames()),colourOf=a=>colours.get(a)||OTHER_COLOR;
- const marks=h.lots.map(l=>{const side=4+Math.sqrt(l.cost/maxCost)*10,m=svgEl('rect',{x:x(l.date)-side/2,y:35.5-side/2,width:side,height:side,class:'hold-lot'});m.style.fill=colourOf(l.account);sv.append(m);return m;});
- const ax=x(h.avgDate);sv.append(svgEl('rect',{x:ax-1,y:14,width:2,height:44,class:'hold-avg'}));
+ const marks=h.lots.map(l=>{const side=6+Math.sqrt(l.cost/maxCost)*20,m=svgEl('rect',{x:x(l.date)-side/2,y:AX-side/2,width:side,height:side,class:'hold-lot'});m.style.fill=colourOf(l.account);sv.append(m);return m;});
+ const ax=x(h.avgDate);sv.append(svgEl('rect',{x:ax-1,y:22,width:2,height:84,class:'hold-avg'}));
  const lab=(txt,px,anchor,y)=>{const e=svgEl('text',{x:px,y,'text-anchor':anchor,class:'hold-label'});e.textContent=txt;sv.append(e);};
- lab('average '+periodLabel(h.avgDays),Math.min(Math.max(ax,70),W-70),'middle',10);lab(day(h.first)+' '+h.first.slice(0,4),P,'start',62);lab('today',W-P,'end',62);
- // Pointing at or touching the timeline picks the nearest purchase lot; its figures show in the line above.
- const read=text('div','','dc-read hold-read'),cur=svgEl('rect',{y:8,width:1.5,height:52,class:'hold-cur',visibility:'hidden'});sv.append(cur);
- const sum=()=>read.replaceChildren(text('strong',h.lots.length+(h.lots.length===1?' purchase':' purchases')),text('span',money(h.cost)+' · average '+periodLabel(h.avgDays)+' held'),text('span','touch the timeline for a day'));
- const ordered=h.lots.map((l,i)=>({...l,i})).sort((a,b)=>a.date.localeCompare(b.date));let run=0;for(const l of ordered){run+=l.cost;l.sofar=run;}
+ lab('avg '+periodLabel(h.avgDays),Math.min(Math.max(ax,50),W-50),'middle',14);lab(day(h.first)+' '+h.first.slice(0,4),P,'start',H-4);lab('today',W-P,'end',H-4);
+ // Touching or pointing at the timeline picks the nearest purchase. The readout is always two fixed
+ // lines (never wraps), so the layout does not jump while you slide along it.
+ const read=text('div','','dc-read hold-read'),cur=svgEl('rect',{y:20,width:1.5,height:88,class:'hold-cur',visibility:'hidden'});sv.append(cur);
+ const two=(l1,l2)=>read.replaceChildren(text('div',l1),text('div',l2,'dc-dim'));
+ const sum=()=>two(h.lots.length+(h.lots.length===1?' purchase · ':' purchases · ')+money(h.cost),'Touch the timeline for a purchase');
+ const ordered=h.lots.map((l,i)=>({...l,i})).sort((a,b)=>a.date.localeCompare(b.date));
  const pick=e=>{const rect=sv.getBoundingClientRect(),px=(e.clientX-rect.left)/rect.width*W;let best=ordered[0];for(const l of ordered)if(Math.abs(x(l.date)-px)<Math.abs(x(best.date)-px))best=l;
   marks.forEach((m,i)=>m.classList.toggle('hold-lot-on',i===best.i));cur.setAttribute('x',x(best.date)-0.75);cur.setAttribute('visibility','visible');
-  const age=(Date.parse(h.asOf+'T00:00:00Z')-Date.parse(best.date+'T00:00:00Z'))/86400000;
-  read.replaceChildren(text('strong',day(best.date)+' '+best.date.slice(0,4)),text('span',(best.quantity?number(best.quantity)+' shares @ ₹'+(best.cost/best.quantity).toLocaleString('en-IN',{maximumFractionDigits:2})+' = ':'')+money(best.cost)+(best.account?' · bought by '+best.account:'')+' · held '+periodLabel(age)),text('span','invested so far '+money(best.sofar)));};
+  const age=(t1-Date.parse(best.date+'T00:00:00Z'))/86400000;
+  two(day(best.date)+' '+best.date.slice(0,4)+(best.account?' · '+best.account:''),(best.quantity?number(best.quantity)+' × ₹'+(best.cost/best.quantity).toLocaleString('en-IN',{maximumFractionDigits:2})+' = ':'')+money(best.cost)+' · '+periodLabel(age));};
  sv.addEventListener('pointermove',pick);sv.addEventListener('pointerdown',pick);
  sv.addEventListener('pointerleave',()=>{marks.forEach(m=>m.classList.remove('hold-lot-on'));cur.setAttribute('visibility','hidden');sum();});sum();
  const bars=text('div','','hold-bars'),max=Math.max(Math.abs(r.xirr),Math.abs(h.actualPct),1);
- for(const [k,v,note] of [['Gain so far',h.actualPct,'on '+money(h.cost)+' bought, in '+periodLabel(h.avgDays)+' on average'],['XIRR, per year',r.xirr,'the yearly rate that fits the dated purchases']]){
+ for(const [k,v] of [['Gain so far',h.actualPct],['XIRR / year',r.xirr]]){
   const row=text('div','','hold-bar'),track=text('span','','hold-track'),fill=text('i','',v<0?'hold-loss':'hold-gain');fill.style.width=(Math.abs(v)/max*100).toFixed(1)+'%';track.append(fill);
-  row.append(text('span',k,'hold-k'),track,text('strong',pct(v),v<0?'loss':'gain'),text('small',note,'fine'));bars.append(row);
+  row.append(text('span',k,'hold-k'),track,text('strong',pct(v),v<0?'loss':'gain'));bars.append(row);
  }
  const who=text('div','','hold-who'),byAcc=new Map();for(const l of h.lots)byAcc.set(l.account||'unknown',(byAcc.get(l.account||'unknown')||0)+l.cost);
- for(const [a,c] of [...byAcc].sort((p,q)=>q[1]-p[1])){const sp=text('span','','hold-who-item'),k=text('i','','donut-key');k.style.background=colourOf(a);sp.append(k,text('span',a+' '+money(c)));who.append(sp);}
- fig.append(text('h4','Return and time held'),read,sv,who,bars,text('figcaption',`Marks = purchase lots (size = amount, colour = the account that bought it; touch or hover one for its date, amount and buyer); the gold line is the cost-weighted average date, so the average rupee has been invested for ${periodLabel(h.avgDays)} (first buy ${day(h.first)} ${h.first.slice(0,4)}).`,'fine'));return fig;
+ for(const [a,c] of [...byAcc].sort((p,q)=>q[1]-p[1])){const sp=text('span','','hold-who-item'),k=text('i','','donut-key');k.style.background=colourOf(a);sp.append(k,text('span',a));who.append(sp);}
+ const avg=text('span','','hold-who-item'),ak=text('i','','hold-avg-key');avg.append(ak,text('span','average date'));who.append(avg);
+ fig.append(text('h4','Return and time held'),read,sv,who,bars);return fig;
 }
 // Larger price chart for the detail card: closes and the 200-day average with the six-month high and
 // low marked on the axis; pointing at (or touching) the chart shows that day's close and 200 DMA.
@@ -450,7 +453,7 @@ function detailChart(t,rupees){
  for(const [d,cls] of [[g.dma,'trend-dma'],[g.close,'trend-close']])if(d)svgChart.append(svgEl('path',{d,class:cls}));
  const cross=svgEl('line',{class:'dc-cross',y1:0,y2:H,visibility:'hidden'}),dot=svgEl('circle',{r:4,class:'dc-dot',visibility:'hidden'});svgChart.append(cross,dot);
  // The day's figures sit in a line above the chart (not on it), so nothing covers the graph on a phone.
- const tip=text('div','','dc-read');const show=i=>{const p=t.points[i];tip.replaceChildren(text('strong',day(p[0])+' '+p[0].slice(0,4)),text('span','Close '+rupees(p[1])),text('span',numeric(p[2])?'200 DMA '+rupees(p[2])+' ('+signedPct((p[1]/p[2]-1)*100)+')':'200 DMA n/a'));};show(t.points.length-1);
+ const tip=text('div','','dc-read');const show=i=>{const p=t.points[i];tip.replaceChildren(text('div',day(p[0])+' '+p[0].slice(0,4)+' · close '+rupees(p[1])),text('div',numeric(p[2])?'200 DMA '+rupees(p[2])+' ('+signedPct((p[1]/p[2]-1)*100)+')':'200 DMA n/a','dc-dim'));};show(t.points.length-1);
  const move=e=>{
   const rect=svgChart.getBoundingClientRect(),x=(e.clientX-rect.left)/rect.width*W;let i=0;for(let k=1;k<g.xy.length;k++)if(Math.abs(g.xy[k][0]-x)<Math.abs(g.xy[i][0]-x))i=k;
   const [px,py]=g.xy[i],p=t.points[i];cross.setAttribute('x1',px);cross.setAttribute('x2',px);dot.setAttribute('cx',px);dot.setAttribute('cy',py);cross.setAttribute('visibility','visible');dot.setAttribute('visibility','visible');

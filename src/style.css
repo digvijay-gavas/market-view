@@ -374,3 +374,7 @@ button.quiet{min-height:32px;padding:4px 10px;font-size:12px;background:transpar
 .core-step p{margin:0 0 10px}.core-step .row{display:flex;flex-wrap:wrap;gap:8px}.core-actions{margin-top:10px}
 .hold-cur{fill:#fff}.hold-lot-on{stroke:#fff;stroke-width:2}.hold-svg{touch-action:pan-y;cursor:crosshair}.hold-read{margin:2px 0 6px}
 .hold-who{display:flex;flex-wrap:wrap;gap:4px 14px;margin:2px 0 6px;font-size:12px}.hold-who-item{display:inline-flex;align-items:center;gap:6px}
+/* Readouts: two fixed single-line rows so nothing wraps or jumps while sliding along a chart */
+.dc-read{display:block;height:2.9em;min-height:2.9em;margin-bottom:6px;font-size:12px}.dc-read>div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.45}.dc-read .dc-dim{color:var(--muted)}
+.hold-label{font-size:14px}.hold-avg-key{display:inline-block;width:3px;height:12px;background:#e3b04b}
+.hold-bar{grid-template-columns:92px minmax(0,1fr) 64px}.hold-svg{min-height:120px}
