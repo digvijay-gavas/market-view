@@ -47,6 +47,16 @@ if(window.location?.search?.includes('history=1')&&docs['bm-capture']){
  children['bm-partition'].push(file('bm-previous','20251201T100000Z__bbbbbbbbbbbb.json'));docs['bm-previous']=old;
  docs['bm-capture'].tables.stocks=[{name:'SYNTHETIC Alpha',weight:70},{name:'SYNTHETIC New Member',weight:30}];
 }
+// Family usage log (usage=1): two invented members plus the signed-in synthetic viewer.
+const usageMode=window.location?.search?.includes('usage=1');
+if(usageMode){
+ const at=min=>new Date(Date.now()-min*60000).toISOString(),v=(id,ago,len,extra)=>({id,start:at(ago),end:at(ago-len),activeMs:len*60000,device:'desktop',signIn:false,views:{overview:len*60000},features:{},holdings:{},...extra});
+ children['synthetic-root'].push({...folder('mv-data','market-view-data'),parents:['synthetic-root']});
+ children['mv-data']=[{...folder('usage-folder','_usage'),parents:['mv-data']}];
+ children['usage-folder']=[file('usage-a','22222222.json'),file('usage-b','33333333.json')];
+ docs['usage-a']={version:1,user:{id:'22222222',name:'Synthetic Parent',email:'parent@example.test'},visits:[v('pa1',3000,25,{signIn:true,views:{holdings:15*60000,overview:6*60000,data:4*60000},features:{holding:4,refresh:1,live:2},holdings:{'SYNTHETIC Alpha':3,'SYNTHETIC Beta':1}}),v('pa2',90,12,{views:{overview:9*60000,allocation:3*60000},features:{'chart-tab':2,range:1}})]};
+ docs['usage-b']={version:1,user:{id:'33333333',name:'Synthetic Child',email:'child@example.test'},visits:[v('ch1',400,4,{device:'phone',signIn:true,views:{overview:4*60000},features:{}})]};
+}
 let appCacheFile=null,appCacheData=null;
 if(typeof localStorage!=='undefined'){try{appCacheData=JSON.parse(localStorage.getItem('marketView.syntheticDriveCache'));if(appCacheData)appCacheFile={id:'synthetic-cache',size:'1000',name:localStorage.getItem('marketView.syntheticCacheName'),mimeType:'application/json',parents:['synthetic-root'],capabilities:{canEdit:true}};}catch{}}
 let mediaDownloads=0;
@@ -61,8 +71,11 @@ window.fetch=async function(input,options){
   appCacheData=JSON.parse(options.body);if(typeof localStorage!=='undefined')localStorage.setItem('marketView.syntheticDriveCache',options.body);return Response.json({id:'synthetic-cache'});
  }
  if(url.pathname==='/drive/v3/files/synthetic-cache')return Response.json(appCacheData);
+ if(usageMode&&url.pathname==='/drive/v3/about')return Response.json({user:{displayName:'Synthetic Viewer',emailAddress:'viewer@example.test',permissionId:'11111111'}});
+ if(usageMode&&url.pathname==='/upload/drive/v3/files/usage-me'&&options.method==='PATCH'){docs['usage-me']=JSON.parse(options.body);return Response.json({id:'usage-me'});}
+ if(usageMode&&url.pathname==='/drive/v3/files'&&options.method==='POST'&&JSON.parse(options.body).parents?.[0]==='usage-folder'){children['usage-folder'].push(file('usage-me',JSON.parse(options.body).name));return Response.json({id:'usage-me'});}
  if(url.pathname==='/drive/v3/files'&&options.method==='POST'){
-  const metadata=JSON.parse(options.body);if(metadata.parents?.[0]!=='synthetic-root')throw new Error('Unexpected fixture write');
+  const metadata=JSON.parse(options.body);if(metadata.parents?.[0]!=='synthetic-root'&&!(usageMode&&metadata.parents?.[0]==='mv-data'))throw new Error('Unexpected fixture write');
   appCacheFile={id:'synthetic-cache',name:metadata.name,size:'1000',mimeType:'application/json',parents:['synthetic-root'],capabilities:{canEdit:true}};if(typeof localStorage!=='undefined')localStorage.setItem('marketView.syntheticCacheName',metadata.name);return Response.json({id:'synthetic-cache'});
  }
  if(url.searchParams.get('spaces')==='drive'&&url.searchParams.get('q')?.includes('_market-view-dashboard-cache.json'))return Response.json({files:appCacheFile&&url.searchParams.get('q').includes(appCacheFile.name)?[appCacheFile]:[]});

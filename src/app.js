@@ -11,7 +11,8 @@ import {RefreshSchedule} from './refresh.js';
 import {holdingPeriod,periodLabel,dayFromTrend,groupHoldings,matchCore,validCore,CORE_FILE} from './holding-detail.js';
 import {PortfolioCache,samePortfolio} from './cache.js';
 import {buildPortfolio,numeric} from './model.js';
-import {DriveReader,folderId} from './drive.js';
+import {DriveReader,folderId,mapLimit} from './drive.js';
+import {VisitTracker,UsageLog,summarize,duration,deviceKind,VIEW_NAMES,FEATURE_NAMES} from './usage.js';
 import {restoreClientId,saveClientId,restoreSelection,saveSelection,restoreCore,saveCore} from './preferences.js';
 import {restoreSession,saveSession,clearSession} from './session.js';
 const $=id=>document.getElementById(id);
@@ -48,6 +49,63 @@ function logPrices(entry){
  priceLog.add(entry);
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')priceLog?.flush().catch(()=>{});});
+// Family usage log (market-view-data/_usage, see usage.js): one visit per page load, saved to this
+// member's own file every 2 minutes and when the page is hidden. It has its own Drive client without
+// the load's abort signal, so Disconnect does not cancel the last save.
+let visit=null,usageLog=null,freshSignIn=false,usageSaved='',usageDocs=null,usageLoadedAt=0,usageMember=null,usagePage=0;
+const used=(feature,detail)=>visit?.use(feature,detail);
+function startVisit(){
+ const rootId=store?.root?.id;if(!cloudCache||!token||!rootId)return;
+ if(usageLog?.rootId!==rootId){usageLog=new UsageLog({drive:new DriveDashboardCache(token,{writeEnabled:cloudCache.writeEnabled}),rootId,mapLimit});usageDocs=null;usageMember=null;}
+ if(!visit){visit=new VisitTracker({device:deviceKind(),signIn:freshSignIn,view:activeView});freshSignIn=false;saveVisit();}
+}
+function saveVisit(){
+ if(!visit||!usageLog?.canWrite)return Promise.resolve(false);
+ const s=visit.snapshot(),key=s.activeMs+':'+visit.version;if(key===usageSaved)return Promise.resolve(true);usageSaved=key;
+ return usageLog.save(s).catch(()=>false);
+}
+setInterval(()=>{if(document.visibilityState==='visible')saveVisit();},120000);
+document.addEventListener('visibilitychange',()=>{visit?.visible(document.visibilityState==='visible');if(document.visibilityState==='hidden')saveVisit();});
+window.addEventListener('pagehide',()=>saveVisit());
+for(const type of ['pointerdown','keydown','wheel','touchstart'])addEventListener(type,()=>visit?.touch(),{passive:true,capture:true});
+async function loadUsage(force=false){
+ if(!usageLog){renderUsage();return;}
+ if(!force&&usageDocs&&Date.now()-usageLoadedAt<60000){renderUsage();return;}
+ const log=usageLog;usageLoadedAt=Date.now();$('usage-note').textContent='Loading family activity…';$('usage-reload').disabled=true;
+ try{await saveVisit();const docs=await log.loadAll();if(log===usageLog){usageDocs=docs;renderUsage();}}
+ catch(error){if(log===usageLog){usageDocs=null;$('usage-note').textContent='Family activity unavailable: '+(error?.message||error);}}
+ finally{$('usage-reload').disabled=false;}
+}
+const usageList=(entries,names,fmt)=>entries.map(([k,v])=>(names[k]||k)+' '+fmt(v)).join(' · ')||'—';
+function renderUsage(){
+ const body=$('usage-members'),list=$('usage-recent');body.replaceChildren();list.replaceChildren();$('usage-pages').replaceChildren();
+ if(!usageLog||!usageDocs){$('usage-note').textContent=usageLog?'Loading family activity…':'Open after the dashboard loads.';$('usage-recent-title').textContent='Recent visits';return;}
+ const s=summarize(usageDocs),me=usageLog.user?.id;
+ $('usage-note').textContent=(s.members.length?s.members.length+(s.members.length===1?' member has':' members have')+' a log. ':'No visits logged yet. ')+'Active time counts while the page is visible and stops after 10 minutes without a click or touch. '+(!usageLog.canWrite?'Your visits are not saved: this sign-in has read-only Drive access (connect again and allow edit access).':usageLog.lastError?'Your latest visit could not be saved: '+usageLog.lastError:'Your visit is saved every 2 minutes.')+(s.members.length>1?' Click a member to see only their visits.':'');
+ for(const m of s.members){
+  const tr=document.createElement('tr'),name=text('td','');name.append(text('strong',m.name+(m.id===me?' (you)':'')),text('small',[m.email,m.devices.join(', ')].filter(Boolean).join(' · ')));
+  const last=text('td',m.lastSeen?ago(m.lastSeen):'—','usage-num');if(m.lastSeen)last.title=stamp(m.lastSeen);
+  const visits=text('td','','usage-num');visits.append(text('span',String(m.visits)),text('small',' '+m.signIns+' sign-in'+(m.signIns===1?'':'s')));
+  const features=usageList(m.topFeatures,FEATURE_NAMES,v=>'×'+v)+(m.topHoldings.length?' · opened '+m.topHoldings.map(([k])=>k).join(', '):'');
+  tr.append(name,last,visits,text('td',duration(m.activeMs),'usage-num'),text('td',usageList(m.topViews,VIEW_NAMES,duration)),text('td',features));
+  tr.tabIndex=0;tr.setAttribute('aria-pressed',String(usageMember===m.id));tr.title='Show only '+m.name+"'s visits";
+  const pick=()=>{usageMember=usageMember===m.id?null:m.id;usagePage=0;renderUsage();};
+  tr.addEventListener('click',pick);tr.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick();}});body.append(tr);
+ }
+ const visits=s.recent.filter(v=>!usageMember||v.memberId===usageMember),size=8;
+ $('usage-recent-title').textContent=usageMember?'Visits by '+(s.members.find(m=>m.id===usageMember)?.name||'member'):'Recent visits';
+ usagePage=pageControls('usage-pages',usagePage,Math.ceil(visits.length/size),page=>{usagePage=page;renderUsage();});
+ for(const v of visits.slice(usagePage*size,(usagePage+1)*size)){
+  const li=document.createElement('li'),who=text('div',''),what=text('div','');
+  const head=text('strong',v.member);who.append(head);if(v.signIn)who.append(text('span','sign-in','usage-signin'));
+  who.append(text('div',stamp(v.start)+' · '+duration(v.activeMs)+' · '+v.device,'usage-when fine'));
+  const tabs=Object.entries(v.views).filter(([,ms])=>ms>=1000).sort((a,b)=>b[1]-a[1]),feats=Object.entries(v.features).sort((a,b)=>b[1]-a[1]),opened=Object.keys(v.holdings);
+  what.append(text('div',tabs.length?usageList(tabs,VIEW_NAMES,duration):'No active time'),text('span',[feats.length?usageList(feats,FEATURE_NAMES,x=>'×'+x):'',opened.length?'opened '+opened.slice(0,4).join(', ')+(opened.length>4?' +'+(opened.length-4):''):''].filter(Boolean).join(' · ')||'Looked around; used no features'));
+  li.append(who,what);list.append(li);
+ }
+ if(!visits.length)list.append(text('li','No visits in the log yet.','fine'));
+}
+$('usage-reload').addEventListener('click',()=>loadUsage(true));
 const live=new LivePrices({endpoint:PRICE_PROXY_URL,items:()=>store?holdingItems(store.snapshots):[],onLog:logPrices,onChange:renderLive});
 let liveView={source:null,version:-1,snapshots:null},liveRendered=0;
 // Live quotes overlay the loaded snapshots in memory only; store (and the Drive/browser caches) keep saved prices.
@@ -96,6 +154,7 @@ function clearData() {
   for(const id of ['refresh','load-folder','find-folders'])$(id).disabled=false;
 }
 function disconnect(message='Disconnected. Portfolio data has been cleared.') {
+  saveVisit();visit=null;usageLog=null;usageDocs=null;usageMember=null;usageSaved='';renderUsage();
   refreshSchedule.stop();clearTimeout(expireTimer);portfolioCache?.clear();portfolioCache=null;clearSession();clearData();token=null;expiry=0;sessionRemembered=false;$('disconnect').hidden=true;$('connect-panel').hidden=false;$('connect').disabled=false;status(message);
 }
 $('disconnect').addEventListener('click',()=>{closeAppMenu();forgetUnlock();disconnect();});
@@ -111,13 +170,13 @@ $('connect').addEventListener('click',()=>{
   if(!/^[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$/.test(clientId))return status('Enter the public client ID of a Google Web application OAuth client.',true);
   if(!window.google?.accounts?.oauth2)return status('Google Identity Services did not load. Check your connection or browser content blocker, then try again.',true);
   $('connect').disabled=true;const attempt=generation;
-  const client=google.accounts.oauth2.initTokenClient({client_id:clientId,scope:READ_SCOPE+($('drive-cache-opt').checked?' '+CACHE_SCOPE:''),include_granted_scopes:false,
+  const client=google.accounts.oauth2.initTokenClient({client_id:clientId,scope:READ_SCOPE+' '+CACHE_SCOPE,include_granted_scopes:false,
     callback:response=>{
       if(attempt!==generation)return;
       $('connect').disabled=false;
       if(response.error||!response.access_token)return status('Google authorization was not completed. Try connecting again.',true);
       if(!google.accounts.oauth2.hasGrantedAllScopes(response,READ_SCOPE)&&!google.accounts.oauth2.hasGrantedAllScopes(response,CACHE_SCOPE))return status('Drive read-only permission is required to read the existing store.',true);
-      activateSession({clientId,accessToken:response.access_token,expiresAt:Date.now()+Number(response.expires_in||3600)*1000,rootId:'',sharedCacheWriter:$('drive-cache-opt').checked&&google.accounts.oauth2.hasGrantedAllScopes(response,CACHE_SCOPE)});
+      activateSession({clientId,accessToken:response.access_token,expiresAt:Date.now()+Number(response.expires_in||3600)*1000,rootId:'',sharedCacheWriter:google.accounts.oauth2.hasGrantedAllScopes(response,CACHE_SCOPE)});freshSignIn=true;
       status('Connected. Finding your Market data…');findFolders(true);
     },error_callback:()=>{if(attempt===generation){$('connect').disabled=false;status('The Google popup was closed or blocked. Allow popups and try again.',true);}}
   });
@@ -137,7 +196,7 @@ function displayStore(result,id,views){
  store=result;selectedRoot=id;sourcePage=warningPage=allocationPage=0;
  if(selectionRoot!==id){selectedAccounts=restoreSelection($('client-id').value.trim(),id);coreKeys=restoreCore($('client-id').value.trim(),id);selectionRoot=id;}
  renderAccountPicker();
- $('folder-panel').hidden=true;$('folder-results').replaceChildren();render();loadHistory();
+ $('folder-panel').hidden=true;$('folder-results').replaceChildren();render();loadHistory();startVisit();
 }
 function cacheStatus(message){cacheMessage=message;$('cache-state').textContent=((cacheSavedAt?'Dashboard cached '+cacheAge(cacheSavedAt)+' · ':'')+message)||'—';}
 async function openFolder(id,force=false) {
@@ -211,14 +270,14 @@ async function findFolders(openUnique=false){
 }
 $('find-folders').addEventListener('click',()=>findFolders());
 $('load-folder').addEventListener('click',()=>{try{openFolder(folderId($('folder-id').value));}catch(e){status(e.message,true);}});
-$('refresh').addEventListener('click',()=>{closeAppMenu();historyRoot=null;if(selectedRoot)openFolder(selectedRoot,true);});
-$('live-mode').replaceChildren(...LIVE_MODES.map(m=>{const b=text('button',m.short);b.type='button';b.dataset.mode=m.id;b.setAttribute('role','radio');b.title=m.label+(m.max?` (stops after ${m.max})`:'');b.addEventListener('click',()=>live.setMode(m.id));return b;}));
+$('refresh').addEventListener('click',()=>{closeAppMenu();used('refresh');historyRoot=null;if(selectedRoot)openFolder(selectedRoot,true);});
+$('live-mode').replaceChildren(...LIVE_MODES.map(m=>{const b=text('button',m.short);b.type='button';b.dataset.mode=m.id;b.setAttribute('role','radio');b.title=m.label+(m.max?` (stops after ${m.max})`:'');b.addEventListener('click',()=>{used('live-mode');live.setMode(m.id);});return b;}));
 setInterval(()=>{if(store)renderAgo();},30000);
-$('live-fetch').addEventListener('click',()=>live.fetchNow());
+$('live-fetch').addEventListener('click',()=>{used('live');live.fetchNow();});
 renderLive();
 $('change-folder').addEventListener('click',()=>{closeAppMenu();$('folder-panel').hidden=false;$('dashboard').hidden=true;$('back-portfolio').hidden=false;});
 $('back-portfolio').addEventListener('click',()=>{if(store){$('folder-panel').hidden=true;$('dashboard').hidden=false;}});
-$('search').addEventListener('input',renderPositions);
+$('search').addEventListener('input',renderPositions);$('search').addEventListener('change',()=>{if($('search').value)used('search');});
 document.addEventListener('visibilitychange',()=>{if(token&&Date.now()>=expiry)disconnect('Google access expired. Connect again.');});
 window.addEventListener('pageshow',event=>{if(event.persisted&&token&&Date.now()>=expiry-10000)disconnect('Google access expired. Connect again to continue.');});
 function bar(container,name,value,share,colour='') {
@@ -285,8 +344,8 @@ function renderHistory(){
 }
 // The chart fills its box (the overview fits the screen), so redraw when the box changes size.
 let historySize='';new ResizeObserver(()=>{const b=$('history-chart'),k=Math.round(b.clientWidth/24)+'x'+Math.round(b.clientHeight/24);if(history&&k!==historySize){historySize=k;renderHistory();}}).observe($('history-chart'));
-$('history-range').addEventListener('click',event=>{const b=event.target.closest('[data-range]');if(!b)return;historyRange=b.dataset.range;renderHistory();});
-$('history-metric').addEventListener('click',event=>{const b=event.target.closest('[data-metric]');if(!b)return;historyMetric=b.dataset.metric;renderHistory();});
+$('history-range').addEventListener('click',event=>{const b=event.target.closest('[data-range]');if(!b)return;used('range');historyRange=b.dataset.range;renderHistory();});
+$('history-metric').addEventListener('click',event=>{const b=event.target.closest('[data-metric]');if(!b)return;used('metric');historyMetric=b.dataset.metric;renderHistory();});
 function selectedSnapshots(){return store.snapshots.filter(s=>selectedAccounts===null||selectedAccounts.includes(s.partition));}
 function render() {
   if(!store)return;const p=current();$('dashboard').hidden=false;document.documentElement.classList.add('app-loaded');$('store-name').textContent=store.root.name;
@@ -355,7 +414,7 @@ function renderPositions(){
   for(const [i,v]of values.entries()){const cell=text('td',v,i===3||i===4?(r.pnl<0?'loss':'gain'):'');cell.dataset.label=labels[i];if(i===5)weightBar(cell,r,total,scale,target(r));tr.append(cell);}
   const trend=text('td','','trend-cell');trend.dataset.label=labels[6];if(!r.placeholder)trendChart(trend,r);tr.append(trend);
   const dayCell=text('td','','day-cell');dayCell.dataset.label=labels[7];if(!r.placeholder)dayBar(dayCell,dayInfo(r),dayMax);tr.append(dayCell);
-  const show=()=>{openHolding=r.key;holdingReturn=tr;fillHoldingDialog(r,p,total,target(r));const d=$('holding-dialog');if(!d.open)d.showModal();};
+  const show=()=>{used('holding',r.name);openHolding=r.key;holdingReturn=tr;fillHoldingDialog(r,p,total,target(r));const d=$('holding-dialog');if(!d.open)d.showModal();};
   tr.addEventListener('click',show);tr.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();show();}});
   $('positions').append(tr);
   // Live prices re-render the table: keep an open detail card in step with it.
@@ -517,10 +576,10 @@ function fillHoldingDialog(r,p,total,targetShare){
 $('holding-dialog-close').addEventListener('click',()=>$('holding-dialog').close());
 $('holding-dialog').addEventListener('click',e=>{if(e.target===e.currentTarget)$('holding-dialog').close();});
 $('holding-dialog').addEventListener('close',()=>{openHolding=null;holdingReturn?.focus({preventScroll:true});});
-for(const filter of ['all','bm','missing','removed'])$('filter-'+filter).addEventListener('click',()=>{bmFilter=filter;renderPositions();});
+for(const filter of ['all','bm','missing','removed'])$('filter-'+filter).addEventListener('click',()=>{used('filter');bmFilter=filter;renderPositions();});
 
 function showView(view,focus=false){
- activeView=view;
+ activeView=view;visit?.view(view);if(view==='about'&&store)loadUsage();
  for(const button of document.querySelectorAll('.view-tabs [role="tab"]')){
   const selected=button.id===`tab-${view}`;button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1;
   document.getElementById(button.getAttribute('aria-controls')).hidden=!selected;
@@ -615,7 +674,7 @@ function groupPanel(g,colour,partial){
   const row=text('button','','side-bar');row.type='button';const track=text('span','','side-track'),fill=text('i');fill.style.width=(r.value/max*100).toFixed(1)+'%';fill.style.background=planetFill(r.returnPct);track.append(fill);
   row.append(text('span',r.name,'side-name'),track,text('span',numeric(r.returnPct)?pct(r.returnPct):'—','side-pct '+(numeric(r.returnPct)?(r.returnPct<0?'loss':'gain'):'')));
   row.title=`${r.name}: ${money(r.value)} · ${(r.value/g.value*100).toFixed(0)}% of ${g.name}`;
-  row.addEventListener('click',()=>{const p=current();openHolding=r.key;holdingReturn=row;fillHoldingDialog(r,p,p.value,null);const d=$('holding-dialog');if(!d.open)d.showModal();});bars.append(row);
+  row.addEventListener('click',()=>{used('holding',r.name);const p=current();openHolding=r.key;holdingReturn=row;fillHoldingDialog(r,p,p.value,null);const d=$('holding-dialog');if(!d.open)d.showModal();});bars.append(row);
  }
  if(g.rows.length>6){const more=text('button',open?'Show fewer':`Show all ${g.rows.length}`,'side-more');more.type='button';more.addEventListener('click',()=>{open?expanded.delete(g.id):expanded.add(g.id);renderCoreSat(current());});bars.append(more);}
  box.append(bars);return box;
@@ -674,7 +733,7 @@ $('core-market').addEventListener('click',()=>{coreDraft=new Set(marketKeys());r
 $('core-bm').addEventListener('click',()=>{coreDraft=new Set(current().positions.filter(r=>r.bmState==='member').map(r=>r.key));renderDraft();});
 $('core-clear').addEventListener('click',()=>{coreDraft=new Set();renderDraft();});
 $('core-save').addEventListener('click',()=>{
- if(!coreDraft)return;const keys=[...coreDraft];
+ if(!coreDraft)return;used('core');const keys=[...coreDraft];
  // Saving exactly the Market list drops the override, so later Market updates flow in again.
  if(coreList&&sameSet(coreDraft,new Set(marketKeys()))){coreKeys=null;saveCore($('client-id').value.trim(),selectedRoot,null);}
  else{coreKeys=keys;saveCore($('client-id').value.trim(),selectedRoot,keys);}
@@ -756,7 +815,7 @@ window.addEventListener('resize',()=>{if(store){sourcePage=warningPage=allocatio
 
 const CHART_TABS=[['show-corsat','corsat-chart'],['show-accounts','account-chart'],['show-largest','largest-chart']];
 for(const [button,card]of CHART_TABS)$(button).addEventListener('click',()=>{
- for(const [b,c]of CHART_TABS){$(b).setAttribute('aria-pressed',String(b===button));$(c).classList.toggle('chart-current',c===card);}
+ used('chart-tab');for(const [b,c]of CHART_TABS){$(b).setAttribute('aria-pressed',String(b===button));$(c).classList.toggle('chart-current',c===card);}
 });
 
 const refreshSchedule=new RefreshSchedule({
@@ -773,7 +832,7 @@ function renderAccountPicker(){
  for(const name of names){const label=text('label','','account-choice'),input=document.createElement('input');input.type='checkbox';input.value=name;input.checked=chosen.includes(name);
   input.addEventListener('change',()=>{
    const selected=[...$('account-options').querySelectorAll('input:checked')].map(input=>input.value);
-   selectedAccounts=selected.length===names.length?null:selected.sort();persistAccountChoice();
+   selectedAccounts=selected.length===names.length?null:selected.sort();persistAccountChoice();used('accounts');
    accountLabel(selected);sourcePage=warningPage=allocationPage=0;render();
   });label.append(input,text('span',name));$('account-options').append(label);
  }
@@ -788,8 +847,8 @@ function accountLabel(chosen){
 function persistAccountChoice(){const saved=saveSelection($('client-id').value.trim(),selectedRoot,selectedAccounts);$('account-save-status').textContent=saved?'Selection saved':'Browser storage blocked; selection lasts for this page only.';}
 function closeAccounts(){ $('account-panel').hidden=true;$('account-button').setAttribute('aria-expanded','false');}
 $('account-button').addEventListener('click',()=>{const open=$('account-panel').hidden;$('account-panel').hidden=!open;$('account-button').setAttribute('aria-expanded',String(open));});
-$('accounts-all').addEventListener('click',()=>{selectedAccounts=null;persistAccountChoice();renderAccountPicker();render();});
-$('accounts-none').addEventListener('click',()=>{selectedAccounts=[];persistAccountChoice();renderAccountPicker();render();});
+$('accounts-all').addEventListener('click',()=>{used('accounts');selectedAccounts=null;persistAccountChoice();renderAccountPicker();render();});
+$('accounts-none').addEventListener('click',()=>{used('accounts');selectedAccounts=[];persistAccountChoice();renderAccountPicker();render();});
 document.addEventListener('click',event=>{if(!event.target.closest('.account-picker'))closeAccounts();});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('account-panel').hidden){closeAccounts();$('account-button').focus();}});
 
