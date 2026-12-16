@@ -186,10 +186,10 @@
 .race-row{display:grid;grid-template-columns:70px 1fr 74px;gap:10px;align-items:center}
 .race-name{font-size:13px;font-weight:550;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .race-track{position:relative;display:grid;gap:3px;background:#20272a;border-radius:4px;padding:3px 0}
-.race-bar{height:10px;background:var(--accent);border-radius:0 4px 4px 0}
-.race-price{height:3px;background:#3987e5;border-radius:0 2px 2px 0}
-.race-pnl{height:3px;background:#d9a03f;border-radius:0 2px 2px 0}
-.race-pnl-behind{background:#e0786a}.race-ago small.race-behind{color:#e0786a}
+.race-bar{height:5px;background:var(--accent);border-radius:0 3px 3px 0}
+.race-price{height:5px;background:#3987e5;border-radius:0 3px 3px 0}
+.race-pnl{height:5px;background:#d9a03f;border-radius:0 3px 3px 0}
+.race-div{height:5px;background:#d55181;border-radius:0 3px 3px 0}
 .race-ago{display:grid;font-size:12px;line-height:1.25;text-align:right}
 .race-ago small{color:var(--muted);font-size:10px;white-space:nowrap}
 .race-axis{position:relative;height:16px;margin:0 84px 0 80px;font-size:10px;color:var(--muted)}
@@ -198,8 +198,8 @@
 .race-legend{display:flex;gap:14px;font-size:11px;color:var(--muted)}
 .race-legend span{display:flex;align-items:center;gap:6px}
 .race-key{display:inline-block;width:14px;border-radius:2px}
-.race-key-pos{height:8px;background:var(--accent)}.race-key-bm{height:8px;background:#9085e9}
-.race-bm{border-top:1px dashed var(--line);padding-top:10px}.race-bm .race-bar{background:#9085e9}.race-bm .race-track{padding:3px 0 6px}.race-key-price{height:3px;background:#3987e5}.race-key-pnl{height:3px;background:#d9a03f}
+.race-key-pos{height:5px;background:var(--accent)}.race-key-bm{height:5px;background:#9085e9}.race-key-div{height:5px;background:#d55181}
+.race-bm{border-top:1px dashed var(--line);padding-top:10px}.race-bm .race-bar{background:#9085e9}.race-bm .race-track{padding:3px 0 6px}.race-key-price{height:5px;background:#3987e5}.race-key-pnl{height:5px;background:#d9a03f}
 .race-note{margin:12px 0 0}
 
 /* BM weights */
