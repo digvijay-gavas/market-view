@@ -116,6 +116,16 @@ The viewer's update race shows P&L as "in sync" when the lots match every holdin
 (it then keeps pace with the positions) and as "behind" with the report's age when
 some holding differs from its lots.
 
+Groww's dividend report (a PDF for the current financial year) is downloaded weekly
+from the reports page in the same profile (sooner on a manual capture if the last
+check is over 12 hours old, and six hours after a failure). The collector reads it
+with `pdftotext -layout`, which comes with Git for Windows (set `PDFTOTEXT` to use
+another copy), deletes the download, and saves the credits to
+`market-view-data/dividends/<account>/`. The viewer merges these with the Market
+app's older reports and removes duplicate credits; the update race shows when each
+account's report was last checked. Set `dividendsEnabled: false` or
+`dividendsEveryDays` in the collector config to change this.
+
 **Reconcile positions** queues a manual capture for the
 next poll; **Capture holdings now** in the extension can run while paused or
 outside market hours. These actions still respect PIN attempt protection.

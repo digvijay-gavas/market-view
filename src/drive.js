@@ -2,7 +2,7 @@ import {materializePositions} from './progressive.js';
 import {isBmPartition} from './bm.js';
 import {fileRevision} from './cache.js';
 import {SNAPSHOT, newestValid, validateSnapshot, confirmationAt} from './model.js';
-import {MV_FOLDER,MV_DATASETS,MV_SOURCES,lotsAsReport,weightsAsSmallcase} from './mv-data.js';
+import {MV_FOLDER,MV_DATASETS,MV_SOURCES,lotsAsReport,weightsAsSmallcase,dividendsAsReport} from './mv-data.js';
 const API='https://www.googleapis.com/drive/v3';
 const FOLDER='application/vnd.google-apps.folder';
 const escapeQuery=s=>s.replace(/\\/g,'\\\\').replace(/'/g,"\\'");
@@ -180,9 +180,11 @@ export class DriveReader {
           if(dataset==='bm.weights'&&!isBmPartition(partition))continue;
           const files=(await this.children(parents)).filter(f=>SNAPSHOT.test(f.name)).sort((a,b)=>b.name.localeCompare(a.name));
           // P&L: newest valid only. BM: every capture, so a dropped stock can be shown as removed.
-          for(const file of dataset==='pnl.lots'?files:files.slice(0,24)){
+          // Dividends: every saved report (each covers one financial year so far); credits are de-duplicated later.
+          for(const file of dataset==='pnl.lots'?files:files.slice(0,dataset==='dividends'?60:24)){
             try{const doc=validateSnapshot(await this.readJSON(file),dataset,partition);
               if(dataset==='pnl.lots'){reports.push(lotsAsReport(doc));break;}
+              if(dataset==='dividends'){if(!dividends.some(d=>d.content_hash===doc.content_hash&&d.partition===partition))dividends.push(dividendsAsReport(doc));continue;}
               if(!smallcases.some(s=>s.content_hash===doc.content_hash))smallcases.push(weightsAsSmallcase(doc));
             }catch(error){if(error.authExpired||error.fatal)throw error;skip();}
           }

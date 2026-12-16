@@ -1,5 +1,5 @@
 import {probePage,extractHoldings,HOLDINGS_URL,fillPinInPage,scrollHoldings,holdingsFromResponse} from './holdings.js';
-import {captureSmallcase,capturePnl,discardDownload,quantitiesChanged} from './extras.js';
+import {captureSmallcase,capturePnl,captureDividends,discardDownload,quantitiesChanged} from './extras.js';
 export const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const fail=code=>{throw new Error(code);};
 export async function captureHoldings(chromeApi,api,plan,{delay=pause,now=Date.now,timeoutMs=90000,windowId}={}){
@@ -28,11 +28,14 @@ export async function captureHoldings(chromeApi,api,plan,{delay=pause,now=Date.n
 }
 export async function collectCycle(chromeApi,api,manual=false,options={}){
  const plan=await api('poll',{manual,...(options.runnerTicket?{runnerTicket:options.runnerTicket}:{})});if(plan.action!=='capture')return {state:plan.action,reason:plan.reason,account:plan.account};
- // Extras (BM weights, P&L export) are independent of the holdings read: each reports its own
+ // Extras (BM weights, P&L export, dividend report) are independent of the holdings read: each reports its own
  // error, and they are still sent when the holdings capture itself fails.
  const runExtras=async()=>{const extras={};
   if(Array.isArray(plan.smallcases)&&plan.smallcases.length){extras.smallcases=[];for(const id of plan.smallcases)extras.smallcases.push(await captureSmallcase(chromeApi,id,options).catch(()=>({id,error:'SMALLCASE_FAILED'})));}
-  if(plan.pnl||pnlNow)extras.pnl=await capturePnl(chromeApi,options).catch(()=>({error:'PNL_FAILED'}));return extras;};
+  if(plan.pnl||pnlNow)extras.pnl=await capturePnl(chromeApi,options).catch(()=>({error:'PNL_FAILED'}));
+  if(plan.dividends)extras.dividends=await captureDividends(chromeApi,options).catch(()=>({error:'DIVIDENDS_FAILED'}));return extras;};
+ // Downloaded files are deleted once the collector says it has read them.
+ const discard=async(response)=>{if(extras?.pnl?.downloadId!==undefined&&response?.pnlRead)await discardDownload(chromeApi,extras.pnl.downloadId);if(extras?.dividends?.downloadId!==undefined&&response?.dividendsRead)await discardDownload(chromeApi,extras.dividends.downloadId);};
  let pnlNow=false;
  let extras=null;
  try{
@@ -40,12 +43,12 @@ export async function collectCycle(chromeApi,api,manual=false,options={}){
   // A buy or sell since the last capture: refresh P&L lots now (see pnlIfChanged in the collector).
   pnlNow=!plan.pnl&&quantitiesChanged(plan.pnlIfChanged,capture.rows);extras=await runExtras();
   const result=await api('result',{...capture,extras,requestId:plan.requestId});
-  if(extras.pnl?.downloadId!==undefined&&result.pnlRead)await discardDownload(chromeApi,extras.pnl.downloadId);
+  await discard(result);
   return {state:'captured',positions:result.positions,capturedAt:result.capturedAt,account:plan.account,pnl:result.pnl||null,bm:result.bm||null};
  }
  catch(error){const code=/^[A-Z_]+$/.test(error.message||'')?error.message:'GROWW_UNAVAILABLE';
   // Signed-out or PIN problems would fail the extras too; anything else, still try them.
   if(!extras&&!['AUTH_REQUIRED','PIN_REJECTED','PIN_CHECK_REQUIRED','PIN_REQUIRED','PIN_INPUT_CHANGED'].includes(code))extras=await runExtras().catch(()=>null);
   const response=await api('error',{requestId:plan.requestId,code,...(error.detail?{detail:error.detail}:{}),...(extras?{extras}:{})}).catch(()=>null);
-  if(extras?.pnl?.downloadId!==undefined&&response?.pnlRead)await discardDownload(chromeApi,extras.pnl.downloadId);return {state:'attention',reason:code,account:plan.account};}
+  await discard(response);return {state:'attention',reason:code,account:plan.account};}
 }

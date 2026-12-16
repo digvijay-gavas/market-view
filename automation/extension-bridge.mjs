@@ -75,10 +75,10 @@ export class ExtensionBridge{
     const extras=plannedExtras(config,input.account,ext,now,manual&&!ext.extrasScheduled);
     const ifChanged=pnlIfChanged(config,ext,extras);if(ifChanged)extras.pnlIfChanged=ifChanged;
     // Each extra (BM page, P&L download) gets its own time on top of the holdings capture.
-    if(!ext.request||Date.parse(ext.request.expiresAt)<+now)ext.request={id:randomBytes(24).toString('base64url'),issuedAt:now.toISOString(),expiresAt:new Date(+now+180000+120000*(extras.smallcases.length+(extras.pnl||extras.pnlIfChanged?1:0))).toISOString(),extras};
+    if(!ext.request||Date.parse(ext.request.expiresAt)<+now)ext.request={id:randomBytes(24).toString('base64url'),issuedAt:now.toISOString(),expiresAt:new Date(+now+180000+120000*(extras.smallcases.length+(extras.pnl||extras.pnlIfChanged?1:0)+(extras.dividends?1:0))).toISOString(),extras};
     if(!['queued','running'].includes(ext.operation?.phase))ext.operation=queuedCapture(now);
     Object.assign(ext.operation,{phase:'running',startedAt:ext.operation.startedAt||now.toISOString(),deadlineAt:ext.request.expiresAt,captureRequestId:ext.request.id});
-    await vault.save();return {action:'capture',account:input.account,requestId:ext.request.id,expiresAt:ext.request.expiresAt,...(ext.request.extras||{smallcases:[],pnl:false})};
+    await vault.save();return {action:'capture',account:input.account,requestId:ext.request.id,expiresAt:ext.request.expiresAt,...(ext.request.extras||{smallcases:[],pnl:false,dividends:false})};
    }
    this.request(ext,input,now);
    if(action==='unlock'){
@@ -98,7 +98,7 @@ export class ExtensionBridge{
     const state=await this.deps.readJSON(join(this.home,'state.json'),{});if(state.blocked)delete state.blocked[input.account];await vault.save();await this.deps.atomicJSON(join(this.home,'state.json'),state);accepted={account:input.account,id:ext.operation.id};return {accepted:true,positions:rows.length,capturedAt:ext.capture.capturedAt,...extrasResult};
    }
    if(action==='error'){
-    const extrasResult=input.extras?await acceptExtras(ext,input.extras,ext.request.extras,now):{};if(input.extras&&(ext.pendingExtras?.pnl||ext.pendingExtras?.bm?.length))accepted={account:input.account,id:ext.operation?.id,extrasOnly:true};
+    const extrasResult=input.extras?await acceptExtras(ext,input.extras,ext.request.extras,now):{};if(input.extras&&(ext.pendingExtras?.pnl||ext.pendingExtras?.bm?.length||ext.pendingExtras?.dividends))accepted={account:input.account,id:ext.operation?.id,extrasOnly:true};
     ext.lastError=codes.has(input.code)?input.code:'GROWW_UNAVAILABLE';
     // Holdings rows were on screen, so Groww accepted any PIN entered in this capture.
     if(ext.lastError==='PARTIAL_HOLDINGS')secret.pinAttemptPending=false;

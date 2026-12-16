@@ -47,13 +47,14 @@ test('BM page becomes bm.weights; weights must add up to 100',()=>{
 });
 const now=new Date('2026-11-24T05:00:00Z'),config={smallcases:[{id:'BAMIMO_0002',account:'swati'}]};
 test('extras schedule: BM daily for the subscribed account, P&L weekly, sooner after a failure',()=>{
- assert.deepEqual(plannedExtras(config,'swati',{},now,false),{smallcases:['BAMIMO_0002'],pnl:true});
- assert.deepEqual(plannedExtras(config,'anna',{},now,false),{smallcases:[],pnl:true});
+ const noDiv={...config,dividendsEnabled:false};   // the dividend report has its own test (dividends.test.js)
+ assert.deepEqual(plannedExtras(noDiv,'swati',{},now,false),{smallcases:['BAMIMO_0002'],pnl:true,dividends:false});
+ assert.deepEqual(plannedExtras(noDiv,'anna',{},now,false),{smallcases:[],pnl:true,dividends:false});
  const recent={extrasStatus:{bm:{bamimo_0002:{attemptedAt:'2026-11-24T04:00:00Z'}},pnl:{attemptedAt:'2026-11-21T05:00:00Z'}}};
- assert.deepEqual(plannedExtras(config,'swati',recent,now,false),{smallcases:[],pnl:false});
- assert.deepEqual(plannedExtras(config,'swati',recent,now,true),{smallcases:[],pnl:true},'manual: P&L older than 12 h, BM within the hour');
- assert.equal(plannedExtras(config,'swati',{extrasStatus:{pnl:{attemptedAt:'2026-11-23T20:00:00Z',error:'PNL_TIMEOUT'}}},now,false).pnl,true);
- assert.deepEqual(plannedExtras({...config,pnlEnabled:false,bmEnabled:false},'swati',{},now,false),{smallcases:[],pnl:false});
+ assert.deepEqual(plannedExtras(noDiv,'swati',recent,now,false),{smallcases:[],pnl:false,dividends:false});
+ assert.deepEqual(plannedExtras(noDiv,'swati',recent,now,true),{smallcases:[],pnl:true,dividends:false},'manual: P&L older than 12 h, BM within the hour');
+ assert.equal(plannedExtras(noDiv,'swati',{extrasStatus:{pnl:{attemptedAt:'2026-11-23T20:00:00Z',error:'PNL_TIMEOUT'}}},now,false).pnl,true);
+ assert.deepEqual(plannedExtras({...noDiv,pnlEnabled:false,bmEnabled:false},'swati',{},now,false),{smallcases:[],pnl:false,dividends:false});
 });
 test('accepted extras are validated, kept pending and published only into market-view-data',async()=>{
  const book=xlsx({'Trade Level':trade,'Scrip Level':scrip}),path='C:\\Users\\x\\Downloads\\Stocks_PnL_Report_1_01-04-2026_20-11-2026.xlsx';

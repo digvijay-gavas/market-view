@@ -60,7 +60,7 @@ export class Publisher extends DriveReader{
  async publish(dataset,partition,tables,meta={},at=new Date(),{asOf,daily=false}={}){
   if(!/^[a-z0-9_-]+$/.test(partition))throw new Error('INVALID_PARTITION');
   if(![...Object.keys(this.datasets),...(this.datasets===DATASETS?['groww.live_holdings']:[])].includes(dataset))throw new Error('INVALID_DATASET');
-  const doc={store_version:1,schema_version:1,dataset,partition,source:dataset==='market.prices'?'market':dataset==='bm.weights'?'smallcase':'groww',method:dataset==='market.prices'?'api':dataset==='pnl.lots'?'export':'scrape',captured_at:at.toISOString(),as_of:asOf||new Date(+at+330*60000).toISOString().slice(0,10),writer:hostname().toLowerCase().replace(/[^a-z0-9_-]/g,'-'),producer:'market-view-collector/1',meta,tables};
+  const doc={store_version:1,schema_version:1,dataset,partition,source:dataset==='market.prices'?'market':dataset==='bm.weights'?'smallcase':'groww',method:dataset==='market.prices'?'api':dataset==='pnl.lots'||dataset==='dividends'?'export':'scrape',captured_at:at.toISOString(),as_of:asOf||new Date(+at+330*60000).toISOString().slice(0,10),writer:hostname().toLowerCase().replace(/[^a-z0-9_-]/g,'-'),producer:'market-view-collector/1',meta,tables};
   doc.content_hash=await hashJSON(Object.fromEntries(['dataset','schema_version','partition','as_of','meta','tables'].map(k=>[k,doc[k]])));
   if(dataset!=='portfolio.position_changes')validateSnapshot(doc,dataset,partition);
   const previous=dataset==='portfolio.position_changes'?null:await this.latest(dataset,partition);

@@ -7,16 +7,19 @@ export const MV_FOLDER='market-view-data';
 // browsing Drive, can tell this folder is not theirs to change.
 export const MV_OWNER_FILE='_OWNER_market-view.json';
 export const MV_OWNER_NOTE="Owned by market-view (repo: market-view). The Market app (repo: market) must not write, move or delete anything in this folder; it may read it. Formats here are market-view's own and may change with market-view releases.";
-export const MV_OWNER_DOC=Object.freeze({owner:'market-view',purpose:'market-view collector and viewer data: positions, prices, position changes, P&L lots, BM weights, run status and the dashboard cache.',rules:MV_OWNER_NOTE,datasets:['_schema','portfolio.positions','portfolio.position_changes','market.prices','pnl.lots','bm.weights'],files:['_market-view-dashboard-cache.json','_market-view-collector-status.json']});
+export const MV_OWNER_DOC=Object.freeze({owner:'market-view',purpose:'market-view collector and viewer data: positions, prices, position changes, P&L lots, BM weights, dividend credits, run status and the dashboard cache.',rules:MV_OWNER_NOTE,datasets:['_schema','portfolio.positions','portfolio.position_changes','market.prices','pnl.lots','bm.weights','dividends'],files:['_market-view-dashboard-cache.json','_market-view-collector-status.json']});
 export const MV_DATASETS=Object.freeze({
  // Open purchase lots from Groww's P&L export: what XIRR needs, nothing more.
  'pnl.lots':{version:1,semantics:'latest',partition:'account',max_age_hours:24*8},
  // Constituent target weights of a subscribed smallcase (BM). Each change is a new file, so the
  // folder doubles as rebalance history.
  'bm.weights':{version:1,semantics:'latest',partition:'smallcase',max_age_hours:48},
+ // Groww's dividend report (current financial year), checked weekly. Reports overlap, so the
+ // viewer merges every saved one and de-duplicates the credits.
+ 'dividends':{version:1,semantics:'cumulative',partition:'account',max_age_hours:24*8},
 });
 // Everything the viewer reads from market-view-data (positions and prices moved here from the root).
-export const MV_SOURCES=Object.freeze(['_schema','portfolio.positions','market.prices','pnl.lots','bm.weights']);
+export const MV_SOURCES=Object.freeze(['_schema','portfolio.positions','market.prices','pnl.lots','bm.weights','dividends']);
 const number=x=>typeof x==='number'&&Number.isFinite(x);
 const day=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x);
 
@@ -32,11 +35,19 @@ export function validateMv(doc,dataset){
   const total=doc.tables.stocks.reduce((t,s)=>t+s.weight,0);if(Math.abs(total-100)>1.5)throw new Error('BM weights do not add up to 100');
   return doc;
  }
+ if(dataset==='dividends'){
+  if(!Array.isArray(doc.tables?.credits))throw new Error('Invalid dividend report');
+  for(const c of doc.tables.credits)if(!c||typeof c.isin!=='string'||!/^[A-Z]{2}[0-9A-Z]{9}\d$/.test(c.isin)||!day(c.ex_date)||!number(c.shares)||c.shares<0||!number(c.amount)||c.amount<0)throw new Error('Invalid dividend credit');
+  return doc;
+ }
  throw new Error('Unknown market-view dataset');
 }
 // Shapes the rest of the viewer already understands.
 export function lotsAsReport(doc){
  return {...doc,dataset:'groww.pnl_report',source_folder:MV_FOLDER,tables:{open_lots:doc.tables.lots.map(l=>({stock_name:l.stock_name,isin:l.isin,quantity:l.quantity,buy_date:l.buy_date,buy_price:l.buy_price??null,buy_value:l.buy_value}))}};
+}
+export function dividendsAsReport(doc){
+ return {...doc,dataset:'groww.dividend_report',source_folder:MV_FOLDER,tables:{credits:doc.tables.credits.map(c=>({name:c.name??null,isin:c.isin,ex_date:c.ex_date,shares:c.shares,per_share:c.per_share??null,amount:c.amount}))}};
 }
 export function weightsAsSmallcase(doc){
  return {...doc,dataset:'smallcase.constituents',source_folder:MV_FOLDER,tables:{stocks:doc.tables.stocks.map(s=>({name:s.name,weight:s.weight,segment:s.segment??null}))}};

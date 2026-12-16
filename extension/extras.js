@@ -3,9 +3,12 @@
 //  - P&L: Groww's Stocks P&L export (current financial year; its open-lot table covers every
 //    open holding regardless of range). The workbook is downloaded by Chrome and read by the
 //    local collector from the path Chrome reports; the file is removed afterwards.
+//  - Dividends: Groww's "Dividend report" (a PDF for the current financial year, the period Groww
+//    offers by default), from the reports page; read by the collector the same way.
 // Page functions below run inside the page (chrome.scripting) and must be self-contained.
 export const SMALLCASE_URL=id=>'https://smallcases.groww.in/smallcase/'+encodeURIComponent(id)+'/stocks';
 export const PNL_URL='https://groww.in/report/profit-loss/stocks?type=current-financial-year';
+export const REPORTS_URL='https://groww.in/user/profile/report';
 
 // True when this capture's quantities differ from the previous capture's (a buy, sell or new holding).
 export function quantitiesChanged(previous,rows){
@@ -56,6 +59,10 @@ export function extractSmallcase(){
 export function probePnl(){
  const text=document.body?.innerText||'';
  return {ready:/Realised P&L|Select date range/.test(text)&&/Download/.test(text),pin:/Groww PIN|Enter PIN|Forgot Groww PIN/i.test(text),signedOut:/\bLog ?in\b|\bSign ?up\b/i.test(text)&&!/Realised P&L/.test(text)};
+}
+export function probeReports(){
+ const text=document.body?.innerText||'';
+ return {ready:/Dividend report/i.test(text),download:/\bDownload\b/.test(text),pin:/Groww PIN|Enter PIN|Forgot Groww PIN/i.test(text),signedOut:/\bLog ?in\b|\bSign ?up\b/i.test(text)&&!/Dividend report/i.test(text)};
 }
 
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
@@ -112,6 +119,32 @@ export async function capturePnl(chromeApi,{delay=pause,timeoutMs=150000,windowI
    if(p.ready){await delay(2000);if(await run(chromeApi,tab.id,clickText,['Download']))clickedAt=now();}
   }
   return {error:'PNL_TIMEOUT'};
+ }finally{if(listener)chromeApi.downloads.onCreated.removeListener(listener);await chromeApi.tabs.remove(tab.id).catch(()=>{});}
+}
+// Reports page → "Dividend report" → Download. The PDF is claimed the same way as the P&L workbook.
+export async function captureDividends(chromeApi,{delay=pause,timeoutMs=150000,windowId,now=Date.now}={}){
+ const tab=await openTab(chromeApi,REPORTS_URL,windowId);let listener;
+ try{
+  const deadline=now()+timeoutMs;let opened=0,clickedAt=0,downloadId=null;
+  listener=item=>{if(clickedAt&&downloadId===null)downloadId=item.id;};chromeApi.downloads.onCreated.addListener(listener);
+  while(now()<deadline){
+   await delay(1500);
+   if(downloadId!==null){
+    const [item]=await chromeApi.downloads.search({id:downloadId});
+    if(item?.state==='complete')return /Dividend[^\\/]*\.pdf$/i.test(item.filename||'')?{path:item.filename,downloadId}:{error:'DIVIDENDS_UNEXPECTED_FILE'};
+    if(item?.state==='interrupted')return {error:'DIVIDENDS_DOWNLOAD_FAILED'};continue;
+   }
+   if(clickedAt){if(now()-clickedAt>30000)return {error:'DIVIDENDS_DOWNLOAD_NOT_STARTED'};continue;}
+   if(!await loaded(chromeApi,tab.id,'https://groww.in/'))continue;
+   const p=await run(chromeApi,tab.id,probeReports);
+   if(p.pin||p.signedOut)return {error:'AUTH_REQUIRED'};
+   if(!p.ready)continue;
+   // Open the dividend panel once, then wait for its Download button.
+   if(!opened){if(await run(chromeApi,tab.id,clickText,['Dividend report']))opened=now();continue;}
+   if(now()-opened<3000||!p.download)continue;
+   if(await run(chromeApi,tab.id,clickText,['Download']))clickedAt=now();
+  }
+  return {error:'DIVIDENDS_TIMEOUT'};
  }finally{if(listener)chromeApi.downloads.onCreated.removeListener(listener);await chromeApi.tabs.remove(tab.id).catch(()=>{});}
 }
 // After the collector has read the workbook: delete it from disk and from Chrome's download list.
