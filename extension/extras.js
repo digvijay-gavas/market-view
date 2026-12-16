@@ -62,7 +62,9 @@ export function probePnl(){
 }
 export function probeReports(){
  const text=document.body?.innerText||'';
- return {ready:/Dividend report/i.test(text),download:/\bDownload\b/.test(text),pin:/Groww PIN|Enter PIN|Forgot Groww PIN/i.test(text),signedOut:/\bLog ?in\b|\bSign ?up\b/i.test(text)&&!/Dividend report/i.test(text)};
+ // The profile sidebar always lists "Change Groww PIN": only an actual PIN prompt counts.
+ const pin=/Enter (your )?(Groww )?PIN|Forgot (Groww )?PIN/i.test(text)||document.querySelectorAll('input[type=password],input[autocomplete="one-time-code"]').length>0;
+ return {ready:/Dividend report/i.test(text),download:/\bDownload\b/.test(text),pin,signedOut:/\bLog ?in\b|\bSign ?up\b/i.test(text)&&!/Dividend report/i.test(text)};
 }
 
 const pause=ms=>new Promise(r=>setTimeout(r,ms));

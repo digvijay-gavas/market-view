@@ -36,6 +36,8 @@ export class AdminService{
  revokeExtension(input){return this.bridge.revoke(input);}
  // BM smallcase: which smallcase, and which paired Chrome profile (account) reads it.
  async saveBm({id,account,bmEnabled}){return this.exclusive(async()=>{if(typeof id!=='string'||!/^[A-Za-z0-9_]{1,40}$/.test(id.trim()))fail('INVALID_SMALLCASE');const config=await this.configured();if(!config.accounts.some(a=>a.id===account))fail('UNKNOWN_ACCOUNT');config.smallcases=[{id:id.trim().toUpperCase(),account}];if(bmEnabled!==undefined){if(typeof bmEnabled!=='boolean')fail('INVALID_SMALLCASE');config.bmEnabled=bmEnabled;}await this.deps.atomicJSON(this.configPath,config);});}
+ // Download the account's dividend report now, whatever the weekly schedule says.
+ async captureDividends({account}){const config=await this.configured();this.account(config,account);await this.bridge.forceExtras(account,{dividends:true});return this.requestExtensionCapture({account});}
  async captureBm(){const config=await this.configured(),bm=extrasConfig(config).smallcases[0];if(!bm)fail('BM_NOT_CONFIGURED');await this.bridge.forceExtras(bm.account,{bm:true});return this.requestExtensionCapture({account:bm.account});}
  requestExtensionCapture({account}){return this.startJob('fetch',account,()=>this.deps.managedRun(this.home,{force:true,account},{bridge:this.bridge}));}
  reconcileAll(){return this.fetchNow();}

@@ -89,3 +89,11 @@ test('viewer side: dividends are a market-view dataset shaped like the Market ap
  assert.throws(()=>validateMv({tables:{credits:[{isin:'BAD',ex_date:'2026-09-22',shares:1,amount:2}]}},'dividends'),/Invalid dividend credit/);
  assert.throws(()=>validateMv({tables:{}},'dividends'),/Invalid dividend report/);
 });
+test('reports page: the sidebar\'s "Change Groww PIN" is not a PIN prompt',async()=>{
+ const {probeReports}=await import('../extension/extras.js');
+ const page=(text,inputs=0)=>{globalThis.document={body:{innerText:text},querySelectorAll:()=>({length:inputs})};try{return probeReports();}finally{delete globalThis.document;}};
+ const signedIn=page('Reports\nChange Password\nChange Groww PIN\nTrading controls\nSelect a report to get started\nDividend report');
+ assert.equal(signedIn.pin,false);assert.equal(signedIn.ready,true);assert.equal(signedIn.signedOut,false);
+ assert.equal(page('Enter Groww PIN\nForgot PIN?').pin,true);
+ assert.equal(page('Reports',1).pin,true);
+});
