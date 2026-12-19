@@ -6,8 +6,9 @@ const home='synthetic-private-home';
 function fixture(overrides={}){
  const config={version:1,enabled:false,rootId:'synthetic',accounts:[{id:'swati'}],schedule:{open:'09:15',close:'15:30',intervalSeconds:600,jitterSeconds:60},priceProvider:'groww-public',browserChannel:'chrome'},state={blocked:{swati:'PIN_REJECTED'}},vault={data:{accounts:{swati:{pin:'1234'}},google:{refresh_token:'synthetic-refresh-token'},desktopClient:{installed:{client_id:'synthetic.apps.googleusercontent.com',client_secret:'synthetic-client-secret'}}},save:async()=>{}};
  let held=false,closed=0;const page={goto:async()=>{}},context={pages:()=>[page],close:async()=>{closed++;},storageState:async()=>({cookies:[{domain:'.groww.in',name:'session',value:'synthetic-session'},{domain:'.google.com',value:'synthetic-google-cookie'}],origins:[]})};
- const service=new AdminService(home,{readJSON:async path=>path.endsWith('config.json')?config:state,atomicJSON:async(path,value)=>{Object.assign(path.endsWith('config.json')?config:state,value);},openVault:async()=>vault,lock:async()=>{if(held)return null;held=true;return async()=>{held=false;};},taskInstalled:async()=>false,setTaskEnabled:async()=>false,openProfile:async()=>context,waitReady:async()=>{},savedProfiles:async()=>[],accessToken:async()=> 'synthetic-access-token',reader:()=>({get:async()=>({mimeType:'application/vnd.google-apps.folder',capabilities:{canAddChildren:true}})}),installTask:async()=>{},...overrides});
- return {service,config,state,vault,get held(){return held;},get closed(){return closed;}};
+ const shared={client:overrides.sharedClient??null};
+ const service=new AdminService(home,{readSharedClient:async()=>shared.client,saveSharedClient:async client=>{shared.client=client;},readJSON:async path=>path.endsWith('config.json')?config:state,atomicJSON:async(path,value)=>{Object.assign(path.endsWith('config.json')?config:state,value);},openVault:async()=>vault,lock:async()=>{if(held)return null;held=true;return async()=>{held=false;};},taskInstalled:async()=>false,setTaskEnabled:async()=>false,openProfile:async()=>context,waitReady:async()=>{},savedProfiles:async()=>[],accessToken:async()=> 'synthetic-access-token',reader:()=>({get:async()=>({mimeType:'application/vnd.google-apps.folder',capabilities:{canAddChildren:true}})}),installTask:async()=>{},...overrides});
+ return {service,config,state,vault,shared,get held(){return held;},get closed(){return closed;}};
 }
 async function until(check){for(let n=0;n<100;n++){if(check())return;await new Promise(resolve=>setImmediate(resolve));}assert.fail('Operation did not reach expected state');}
 test('admin status returns readiness flags and timestamps, never saved PINs, tokens or session state',async()=>{
@@ -67,4 +68,14 @@ test('admin UI works in a real mobile browser without persisting PIN inputs',{sk
   await page.getByLabel('Groww PIN for swati').fill('6789');await page.getByRole('button',{name:'Save PIN',exact:true}).click();await page.getByText('PIN saved encrypted. Pair the extension to use it.',{exact:true}).waitFor();assert.equal(f.vault.data.accounts.swati.pin,'6789');assert.equal(await page.getByLabel('Groww PIN for swati').inputValue(),'');assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await page.getByRole('button',{name:'Pair Chrome extension',exact:true}).click();await page.getByLabel('One-time pairing code for swati',{exact:true}).waitFor();assert.match(await page.getByLabel('One-time pairing code for swati',{exact:true}).inputValue(),/^[A-F0-9]{20}$/);assert.equal(f.vault.data.accounts.swati.bound,undefined);
  }finally{await browser.close();await app.close();}
+});
+
+test('Google sign-in uses the shared *-view PC client, and a chosen client file becomes the shared one',async()=>{
+ const sharedClient={installed:{client_id:'2-synthetic-shared.apps.googleusercontent.com',client_secret:'synthetic'}};
+ const used=[];const f=fixture({sharedClient});f.service.deps.googleLogin=async client=>{used.push(client.installed.client_id);};
+ f.service.connectGoogle();await f.service.job.done;
+ assert.deepEqual(used,['2-synthetic-shared.apps.googleusercontent.com']);assert.equal(f.vault.data.desktopClient.installed.client_id,'2-synthetic-shared.apps.googleusercontent.com');
+ const chosen={installed:{client_id:'3-synthetic-chosen.apps.googleusercontent.com',client_secret:'synthetic',redirect_uris:['http://localhost']}};
+ f.service.connectGoogle({client:chosen});await f.service.job.done;
+ assert.deepEqual(f.shared.client,{installed:{client_id:'3-synthetic-chosen.apps.googleusercontent.com',client_secret:'synthetic'}});assert.equal(used.at(-1),'3-synthetic-chosen.apps.googleusercontent.com');
 });

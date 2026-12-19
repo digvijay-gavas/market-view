@@ -278,6 +278,13 @@ original collector already exist outside this repository, use
 refresh tokens; consent in an external OAuth app's Testing status can also limit
 their lifetime. Reauthorize with `google-login` when required.
 
+The PC tools of every *-view app share one **published** Google Cloud project with
+one Desktop client, separate from the viewer's web project, so offline logins do not
+expire after 7 days. Collector Admin saves the chosen client file once per Windows
+user in `%LOCALAPPDATA%\ViewApps\google-desktop-client.dpapi` (DPAPI) and uses it,
+ahead of an older copy in the collector vault, for every later Google connection;
+Health View Admin reads and writes the same file.
+
 Enroll each account separately (replace `swati` for each account):
 
 ```powershell
