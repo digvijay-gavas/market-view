@@ -1,11 +1,13 @@
 // Collector Admin as a page of View Back Admin (ARC-0004): http://127.0.0.1:5186/m/market-view/.
-// View Back owns the port, the launcher, the session and the Google login; this module answers its
-// own API (behind View Back's session) and two public paths the Chrome extension uses at the same
-// port as before: /runner (the collection window) and /bridge/* (authenticated by pairing tokens).
+// View Back owns the port, the launcher, the session, the Google login and the page itself, which is
+// described as data (admin-page.mjs). This handler answers the rest: the script runner's API (behind
+// View Back's session) and two public paths the Chrome extension uses at the same port as before:
+// /runner (the collection window) and /bridge/* (authenticated by pairing tokens).
 import {readFile} from 'node:fs/promises';
 import {defaultHome,outsideRepo} from './vault.mjs';
 import {protectHome} from './cli.mjs';
 import {AdminService,safeCode} from './admin-service.mjs';
+import {PAGE,pageStatus,pageAction} from './admin-page.mjs';
 
 const MAX_BODY=32768;
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Cross-Origin-Resource-Policy':'same-origin','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"};
@@ -32,8 +34,7 @@ export function collectorHandler(service){
     }
     return reply(await service.bridge.call(action,input,extensionId,token));
    }
-   if(req.method==='GET'&&path==='/runner'){res.writeHead(200,{...headers,'Content-Type':'text/html; charset=utf-8'});res.end(await readFile(new URL('admin-ui/runner.html',import.meta.url)));return;}
-   if(req.method==='GET'&&path==='/api/status')return send(200,await service.status());
+   if(req.method==='GET'&&path==='/runner'){res.writeHead(200,{...headers,'Content-Type':'text/html; charset=utf-8'});res.end(await readFile(new URL('runner.html',import.meta.url)));return;}
    // Script runner (admin session only): switch on/off for a while, submit a script, read a result.
    if(req.method==='GET'&&path==='/api/script')return send(200,service.scripts.get(url.searchParams.get('id')));
    if(req.method==='POST'&&path==='/api/script'){
@@ -43,11 +44,6 @@ export function collectorHandler(service){
     if(input.op==='run'){const config=await service.configured();return send(200,service.scripts.submit(input,config.accounts.filter(a=>a.enabled!==false).map(a=>a.id)));}
     return send(400,{error:'UNKNOWN_ACTION'});
    }
-   if(req.method==='POST'&&path==='/api/action'){
-    const input=await bodyJSON(req),actions={initialize:'initialize',pin:'savePin','add-account':'addAccount',folder:'saveRoot',enroll:'enroll',confirm:'confirm',cancel:'cancel',start:'startSchedule',pause:'pause',fetch:'fetchNow','reconcile-all':'reconcileAll',frequency:'saveFrequency','open-account-chrome':'openAccountChrome','pair-extension':'pairExtension','revoke-extension':'revokeExtension','capture-extension':'requestExtensionCapture','save-bm':'saveBm','capture-bm':'captureBm','capture-dividends':'captureDividends'};
-    if(!Object.hasOwn(actions,input.action))return send(400,{error:'UNKNOWN_ACTION'});
-    const result=await service[actions[input.action]](input);return send(200,{ok:true,job:result?.type?result:undefined,operation:input.action==='capture-extension'&&!result?.type?result:undefined,pairing:result?.code?result:undefined});
-   }
    return send(404,{error:'NOT_FOUND'});
   }catch(error){return send(error.status||400,{error:safeCode(error)});}
  };
@@ -55,5 +51,6 @@ export function collectorHandler(service){
 // The module's View Back page. One AdminService per View Back Admin process.
 export async function collectorAdmin(ctx,{home=defaultHome(),service}={}){
  home=outsideRepo(home);await protectHome(home);service??=new AdminService(home);
- return {ui:new URL('admin-ui/',import.meta.url),public:['/bridge/','/runner'],service,handle:collectorHandler(service),close:()=>service.close?.()};
+ return {page:PAGE,status:async()=>pageStatus(await service.status()),action:(id,input)=>pageAction(service,id,input),
+  public:['/bridge/','/runner'],service,handle:collectorHandler(service),close:()=>service.close?.()};
 }

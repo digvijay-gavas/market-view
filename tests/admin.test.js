@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {AdminService} from '../automation/admin-service.mjs';
-import {createAdminServer} from './collector-host.mjs';
+import {createAdminServer,browserHost} from './collector-host.mjs';
 const home='synthetic-private-home';
 function fixture(overrides={}){
  const config={version:1,enabled:false,rootId:'synthetic',accounts:[{id:'swati'}],schedule:{open:'09:15',close:'15:30',intervalSeconds:600,jitterSeconds:60},priceProvider:'groww-public',browserChannel:'chrome'},state={blocked:{swati:'PIN_REJECTED'}},vault={data:{accounts:{swati:{pin:'1234'}}},save:async()=>{}};
@@ -58,10 +58,11 @@ test('loopback admin requires a bootstrap key, private cookie, same-origin reque
  }finally{await app.close();}
 });
 test('admin UI works in a real mobile browser without persisting PIN inputs',{skip:!process.env.COLLECTOR_BROWSER_TESTS},async()=>{
- const f=fixture(),app=createAdminServer({service:f.service});await new Promise(resolve=>app.server.listen(0,'127.0.0.1',resolve));const {chromium}=await import('playwright');const browser=await chromium.launch({channel:process.env.COLLECTOR_TEST_BROWSER||'chrome',headless:true});
- try{const page=await browser.newPage({viewport:{width:390,height:844}});await page.goto(app.url+'/');await page.getByRole('heading',{name:"Your family's accounts"}).waitFor();
-  await page.getByLabel('Groww PIN for swati').fill('6789');await page.getByRole('button',{name:'Save PIN',exact:true}).click();await page.getByText('PIN saved encrypted. Pair the extension to use it.',{exact:true}).waitFor();assert.equal(f.vault.data.accounts.swati.pin,'6789');assert.equal(await page.getByLabel('Groww PIN for swati').inputValue(),'');assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-  await page.getByRole('button',{name:'Pair Chrome extension',exact:true}).click();await page.getByLabel('One-time pairing code for swati',{exact:true}).waitFor();assert.match(await page.getByLabel('One-time pairing code for swati',{exact:true}).inputValue(),/^[A-F0-9]{20}$/);assert.equal(f.vault.data.accounts.swati.bound,undefined);
+ const f=fixture(),app=await browserHost({service:f.service});const {chromium}=await import('playwright');const browser=await chromium.launch({channel:process.env.COLLECTOR_TEST_BROWSER||'chrome',headless:true});
+ try{const page=await browser.newPage({viewport:{width:390,height:844}});await app.open(page);await page.getByRole('heading',{name:'Your family’s accounts'}).waitFor();
+  const card=page.getByRole('article').filter({has:page.getByRole('heading',{name:/^swati$/})});
+  await card.getByLabel('Groww PIN',{exact:true}).fill('6789');await card.getByRole('button',{name:'Save PIN',exact:true}).click();await card.getByText('PIN saved encrypted.',{exact:true}).waitFor();assert.equal(f.vault.data.accounts.swati.pin,'6789');assert.equal(await card.getByLabel('Groww PIN',{exact:true}).inputValue(),'');assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await card.getByRole('button',{name:'Pair Chrome extension',exact:true}).click();await card.getByLabel('One-time pairing code',{exact:true}).waitFor();assert.match(await card.getByLabel('One-time pairing code',{exact:true}).inputValue(),/^[A-F0-9]{20}$/);assert.equal(f.vault.data.accounts.swati.bound,undefined);
  }finally{await browser.close();await app.close();}
 });
 
