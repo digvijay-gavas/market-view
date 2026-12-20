@@ -149,7 +149,7 @@ The Google Cloud OAuth consent configuration must include the `drive` scope for 
 
 ## Family usage log
 
-The Status tab has a **Family activity** card: for the last 30 days, each member's last visit, number of visits and sign-ins, active time, most-viewed tabs, most-used features and most-opened holdings. Below it is a paged list of recent visits; click a member to see only theirs. Decision record: [ARC-0003](docs/ARC-0003.md).
+The Status tab has a **Family activity** card: for the last 30 days, each member's last visit, number of visits and sign-ins, active time, most-viewed tabs, most-used features and most-opened holdings. Below it is a paged list of recent visits; click a member to see only theirs. Decision record: ARC-0003 (kept privately in view-back).
 
 - **Where:** `market-view-data/_usage/<Google Drive permission id>.json`, one file per Google account, so members never overwrite each other. Two devices of the same member merge their visits by id on each save.
 - **When:** a visit starts when the dashboard first shows after a page load. It is saved soon after it starts, every 2 minutes while the page is visible, and when the page is hidden or closed. A visit started by the Connect button is marked as a sign-in; a reload that restores the tab's session is not.
@@ -170,12 +170,12 @@ signed in. Legacy stores keep the four-hour browser check interval.
 
 See [collector setup and recovery](docs/COLLECTOR.md) for encrypted Windows
 Credential Manager setup, account enrollment, scheduling, provider choices,
-machine transfer and missed-day behavior. See [ARC-0001](docs/ARC-0001.md) for the
+machine transfer and missed-day behavior. See decision ARC-0001 (kept privately in view-back) for the
 implemented architecture. This worker runs on an awake Windows machine; GitHub
 Pages does not run it. Real account authentication is a separate setup step.
 
 Open **View Back Admin** (the private PC host shared by the *-view apps, `../view-back`;
-see [ARC-0004](docs/ARC-0004.md)) and choose **Market View collector** for local PIN
+decision ARC-0004, kept privately there) and choose **Market View collector** for local PIN
 entry, Groww enrollment, scheduling controls and status. Google is connected once there
 for every view app. The admin page runs only on the
 collector computer and is excluded from GitHub Pages. See the [admin setup guide](docs/COLLECTOR.md#admin-page-recommended).

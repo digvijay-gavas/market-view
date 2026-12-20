@@ -181,7 +181,7 @@ feedback. Animation honors the reduced-motion preference.
 ## Admin page (recommended)
 
 The collector runs inside **View Back**, the private PC host every *-view app shares
-(`../view-back`, see [ARC-0004](ARC-0004.md)). Open **View Back Admin** (double-click
+(`../view-back`; decision ARC-0004, kept privately there). Open **View Back Admin** (double-click
 `View Back Admin.vbs` in view-back, or `npm run admin` here) and choose **Market View
 collector**; its page is http://127.0.0.1:5186/m/market-view/. Node 22+, `npm ci` and a
 one-time `npm run register` are prerequisites.
