@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {AdminService} from '../automation/admin-service.mjs';
-import {createAdminServer,browserHost} from './collector-host.mjs';
+import {createAdminServer,browserHost,viewBackAvailable} from './collector-host.mjs';
 const home='synthetic-private-home';
 function fixture(overrides={}){
  const config={version:1,enabled:false,rootId:'synthetic',accounts:[{id:'swati'}],schedule:{open:'09:15',close:'15:30',intervalSeconds:600,jitterSeconds:60},priceProvider:'groww-public',browserChannel:'chrome'},state={blocked:{swati:'PIN_REJECTED'}},vault={data:{accounts:{swati:{pin:'1234'}}},save:async()=>{}};
@@ -57,7 +57,7 @@ test('loopback admin requires a bootstrap key, private cookie, same-origin reque
   const root=await fetch(origin);assert.match(root.headers.get('content-security-policy'),/frame-ancestors 'none'/);assert.equal(root.headers.get('cache-control'),'no-store');assert.ok(!(await root.text()).includes(app.key));
  }finally{await app.close();}
 });
-test('admin UI works in a real mobile browser without persisting PIN inputs',{skip:!process.env.COLLECTOR_BROWSER_TESTS},async()=>{
+test('admin UI works in a real mobile browser without persisting PIN inputs',{skip:!process.env.COLLECTOR_BROWSER_TESTS||!viewBackAvailable&&'needs the private view-back repo next to this one'},async()=>{
  const f=fixture(),app=await browserHost({service:f.service});const {chromium}=await import('playwright');const browser=await chromium.launch({channel:process.env.COLLECTOR_TEST_BROWSER||'chrome',headless:true});
  try{const page=await browser.newPage({viewport:{width:390,height:844}});await app.open(page);await page.getByRole('heading',{name:'Your family’s accounts'}).waitFor();
   const card=page.getByRole('article').filter({has:page.getByRole('heading',{name:/^swati$/})});

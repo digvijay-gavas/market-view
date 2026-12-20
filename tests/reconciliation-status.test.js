@@ -5,7 +5,7 @@ import {captureOperation} from '../automation/capture-operation.mjs';
 import {runSummary} from '../automation/run-status.mjs';
 import {reconciliationFeedback,fetchFeedback} from '../automation/admin-feedback.mjs';
 import {runCycle} from '../automation/worker.mjs';
-import {browserHost} from './collector-host.mjs';
+import {browserHost,viewBackAvailable} from './collector-host.mjs';
 const clientId='12345678-1234-1234-1234-123456789012',extensionId='a'.repeat(32),row={groww_slug:'example',name:'Example',qty:2,invested:200,reference_price:110,reference_value:220};
 function fixture(afterCapture=async()=>({pending:true})){
  let now=new Date(),held=false;const config={version:1,enabled:false,rootId:'synthetic',accounts:[{id:'bunny'}],priceProvider:'groww-public',schedule:{open:'09:15',close:'15:30',intervalSeconds:600,jitterSeconds:0},calendar:{years:[now.getUTCFullYear()],holidays:[]}},state={},vault={data:{accounts:{bunny:{}}},save:async()=>{}};
@@ -44,7 +44,7 @@ test('partial fetch results are preserved and never labelled fully successful',(
  const view=fetchFeedback({job:{type:'fetch',phase:'partial',result:summary}});assert.equal(view.phase,'waiting');assert.match(view.message,/Partly updated/);assert.doesNotMatch(view.message,/Succeeded/);
  assert.equal(fetchFeedback({lastRunSummary:summary,lastRunAt:'2026-11-23T04:00:00Z'}).phase,'waiting');assert.equal(fetchFeedback({job:{type:'fetch',phase:'failed',error:'DRIVE_WRITE_FAILED'}}).phase,'failed');
 });
-test('mobile admin keeps per-button waiting, running, success and partial-fetch feedback across reloads',{skip:!process.env.COLLECTOR_BROWSER_TESTS,timeout:30000},async()=>{
+test('mobile admin keeps per-button waiting, running, success and partial-fetch feedback across reloads',{skip:!process.env.COLLECTOR_BROWSER_TESTS||!viewBackAvailable&&'needs the private view-back repo next to this one',timeout:30000},async()=>{
  const account={id:'bunny',extensionPaired:true,pinSaved:true,lastPosition:null},snapshot={initialized:true,accounts:[account],googleConnected:true,rootId:'synthetic',enabled:false,taskInstalled:false,extensionFolder:'C:\\synthetic\\extension',job:null};
  const app=await browserHost({service:{status:async()=>snapshot,requestExtensionCapture:async()=>{account.reconciliation={id:'op-one',phase:'queued',requestedAt:new Date().toISOString()};return account.reconciliation;},fetchNow:async()=>{snapshot.job={id:'fetch-one',type:'fetch',phase:'running'};return snapshot.job;}}});const {chromium}=await import('playwright'),browser=await chromium.launch({channel:process.env.COLLECTOR_TEST_BROWSER||'chrome',headless:true});
  try{const page=await browser.newPage({viewport:{width:390,height:844}});await app.open(page);const card=page.getByRole('article').filter({has:page.getByRole('heading',{name:/^bunny$/i})});await card.getByRole('button',{name:'Reconcile positions',exact:true}).click();await card.getByRole('button',{name:'Waiting for Chrome…',exact:true}).waitFor();assert.equal(await card.getByRole('button',{name:'Waiting for Chrome…'}).getAttribute('aria-busy'),'true');assert.match(await card.innerText(),/Opening the paired Chrome profile/);

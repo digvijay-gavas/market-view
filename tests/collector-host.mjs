@@ -35,6 +35,12 @@ export function createAdminServer({service}){
  return {server,key,get url(){return 'http://127.0.0.1:'+server.address().port;},async close(){await service.close?.();server.closeAllConnections();await new Promise(done=>server.close(done));}};
 }
 
+// Whether the private View Back repo is next to this one (never in CI): browser tests need its page.
+import {existsSync} from 'node:fs';
+import {fileURLToPath as toPath} from 'node:url';
+const viewBackDir = process.env.VIEW_BACK_DIR ?? toPath(new URL('../../view-back/', import.meta.url));
+export const viewBackAvailable = existsSync(viewBackDir + '/lib/admin.mjs') || existsSync(viewBackDir + 'lib/admin.mjs');
+
 // The real View Back Admin (../view-back or VIEW_BACK_DIR) with this collector module on a synthetic
 // service, for browser tests: the page is View Back's own renderer. The page URL opens a session.
 export async function browserHost({service}){
