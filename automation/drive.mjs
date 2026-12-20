@@ -12,11 +12,8 @@ export const DATASETS={
  'market.prices':{version:1,semantics:'latest',partition:'shared',hash_ignore_meta:[],max_age_hours:1},
  'portfolio.position_changes':{version:1,semantics:'cumulative',partition:'account',hash_ignore_meta:[]}
 };
-export async function accessToken(secret,{fetcher=fetch}={}){
- if(!secret?.refresh_token||!secret.client_id)throw new Error('GOOGLE_LOGIN_REQUIRED');
- const response=await fetcher('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',refresh_token:secret.refresh_token,client_id:secret.client_id,...(secret.client_secret?{client_secret:secret.client_secret}:{})}),signal:AbortSignal.timeout(20000)});
- if(!response.ok)throw new Error('GOOGLE_LOGIN_REQUIRED');const data=await response.json();if(typeof data.access_token!=='string')throw new Error('GOOGLE_LOGIN_REQUIRED');return data.access_token;
-}
+// Google access comes from View Back, the PC login shared by the *-view apps (ARC-0004).
+export async function accessToken(){const {viewBack}=await import('./view-back.mjs');return (await viewBack()).google().accessToken();}
 export class FileBodyCache{
  constructor(home){this.home=join(home,'file-cache');}
  async get(key){try{return JSON.parse(await readFile(join(this.home,encodeURIComponent(key)+'.json'),'utf8'));}catch{return null;}}

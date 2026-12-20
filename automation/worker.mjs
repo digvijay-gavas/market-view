@@ -83,7 +83,7 @@ export async function run(home,{force=false,positionsNow=false,dryRun=false}={})
  try{
   Object.assign(config,validateConfig(await readJSON(join(home,'config.json'),null)));
   const recheck=duePlan(config,state,calendar,new Date(),force);if(!recheck.due)return {ran:false,...recheck};
-  Object.assign(state,await readJSON(join(home,'state.json'),{}));const vault=await new Vault(home).open();const token=await accessToken(vault.data.google);
+  Object.assign(state,await readJSON(join(home,'state.json'),{}));const vault=await new Vault(home).open();const token=await accessToken();
   const publisher=new Publisher(token,config.rootId,{cache:new FileBodyCache(home)});
   const result=await runCycle({config,state,vault,publisher,home,calendar,force,positionsNow,persist:s=>atomicJSON(join(home,'state.json'),s)});await atomicJSON(join(home,'state.json'),result.state);return result;
  }catch(error){state.lastError={at:new Date().toISOString(),code:/^[A-Z_]+$/.test(error.message)?error.message:'COLLECTOR_FAILED'};state.nextRunAt=new Date(Date.now()+600000).toISOString();await atomicJSON(join(home,'state.json'),state);throw new Error(state.lastError.code);}
@@ -95,7 +95,7 @@ export async function history(home){
  const config=validateConfig(await readJSON(join(home,'config.json'),null)),state=await readJSON(join(home,'state.json'),{});
  const release=await lock(home,'history.lock');if(!release)return {ran:false,reason:'ALREADY_RUNNING'};
  try{
-  const vault=await new Vault(home).open(),token=await accessToken(vault.data.google);
+  const token=await accessToken();
   const publisher=new Publisher(token,config.rootId,{cache:new FileBodyCache(home)});
   const {compileHistory,copyCoreList}=await import('./history.mjs'),{jsonGet}=await import('./prices.mjs');
   // Core list first and on its own: a Yahoo failure in the history below must not stop it.
@@ -108,7 +108,7 @@ export async function history(home){
 }
 // Only the Core list (no prices fetched): `cli core`.
 export async function coreList(home){
- const config=validateConfig(await readJSON(join(home,'config.json'),null)),vault=await new Vault(home).open(),token=await accessToken(vault.data.google);
+ const config=validateConfig(await readJSON(join(home,'config.json'),null)),token=await accessToken();
  const publisher=new Publisher(token,config.rootId,{cache:new FileBodyCache(home)}),{copyCoreList}=await import('./history.mjs');
  return copyCoreList(publisher,await publisher.marketViewData());
 }

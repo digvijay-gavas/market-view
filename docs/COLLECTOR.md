@@ -51,7 +51,7 @@ The recommended holdings lane uses your existing, ordinary Chrome profiles.
 Google sign-in is manual in normal Chrome. Playwright does not control sign-in.
 No browser cookies are copied or exported by the extension.
 
-1. Open **Market Collector Admin** from the desktop shortcut or repository launcher.
+1. Open **View Back Admin** and choose **Market View collector**.
 2. For an account, click **Open account Chrome profile**. This opens its original
    profile's `chrome://extensions` page without automation/debugging flags. If no
    profile suggestion exists, open the correct profile yourself.
@@ -66,7 +66,7 @@ No browser cookies are copied or exported by the extension.
    extension and complete it manually in ordinary Chrome, then capture again.
    No Google page is scripted. Enter a Groww PIN in the admin page if unattended
    PIN unlock is wanted; manual Groww unlock also works.
-7. Connect Google Drive in Collector Admin and start automatic collection. Repeat
+7. Connect Google on View Back Admin and start automatic collection. Repeat
    installation/pairing for the other account profiles. One profile is paired
    with one account; a replacement pairing invalidates its previous token.
 
@@ -77,8 +77,8 @@ It reads holdings from an inactive tab that it creates and closes, including on
 failure; it does not close an existing user tab. PIN filling runs only in a
 recognised Groww PIN form on the exact HTTPS groww.in origin.
 
-The local bridge is part of the admin server on `127.0.0.1:5186`. Scheduled worker
-ticks ensure it is running without opening an admin tab. Pairing tokens are
+The local bridge is part of View Back Admin on `127.0.0.1:5186`. Scheduled wakes
+start it when needed without opening an admin tab. Pairing tokens are
 restricted to an account, Chrome extension ID and per-profile client ID; the
 server stores their hashes in the encrypted Windows vault. The extension keeps
 its token in private Chrome local extension storage, never its PIN. Groww or
@@ -97,7 +97,7 @@ time (default 20:00 IST, every day). A missed daily slot is caught up once by th
 task's next run. A failed daily attempt is recorded in the private state so it is
 not restarted every minute (each attempt opens every Chrome profile): ordinary
 failures are retried an hour later, and failures only the owner can fix (an
-expired Google login) wait until Google is reconnected on the admin page, which
+expired Google login) wait until Google is reconnected on View Back Admin, which
 clears the record. The admin page shows the last failed attempt and its reason.
 
 P&L lots (Groww's current-financial-year export) are downloaded weekly, and also
@@ -180,11 +180,11 @@ feedback. Animation honors the reduced-motion preference.
 
 ## Admin page (recommended)
 
-Double-click **Collector Admin.vbs** in the repository to open the local admin
-page. On this installation it is also available from the desktop shortcut.
-An existing running admin instance is reused. Node 22+ and `npm ci` are one-time
-prerequisites; routine setup and operation do not need a terminal. A startup
-message explains missing prerequisites or a local port conflict.
+The collector runs inside **View Back**, the private PC host every *-view app shares
+(`../view-back`, see [ARC-0004](ARC-0004.md)). Open **View Back Admin** (double-click
+`View Back Admin.vbs` in view-back, or `npm run admin` here) and choose **Market View
+collector**; its page is http://127.0.0.1:5186/m/market-view/. Node 22+, `npm ci` and a
+one-time `npm run register` are prerequisites.
 
 The page provides:
 
@@ -192,27 +192,23 @@ The page provides:
 - A separate Groww Chrome window per account, with manual OTP/login as needed.
 - An explicit account-nickname confirmation after holdings load. Enrollment is
   incomplete until confirmed; cancel closes the window and releases the worker lock.
-- Google Drive offline consent using a Desktop OAuth client file selected once.
-  Subsequent connections reuse the encrypted client registration.
+- The Google login's status. Google is connected, changed or disconnected on View Back
+  Admin itself, once for every view app on this PC.
 - Shared-folder selection, account addition, start/pause scheduling, Fetch now,
   and account/checkpoint status.
 
-The server listens only on `127.0.0.1:5186`. The launcher opens a private session
-using a random bootstrap key, exchanged for an HttpOnly SameSite cookie. API
-requests require the local Host, same-origin POSTs and an explicit request header.
-The bootstrap key is removed from browser history. PINs never go into browser
-storage, URLs or API responses. The ephemeral admin key lives in the private
-collector directory and changes on server restart. This page and its server are
-excluded from the GitHub Pages build. Use it on the Windows collector computer;
-the public portfolio page cannot enroll local Chrome accounts or unlock the vault.
+View Back Admin listens only on `127.0.0.1:5186` (the port the extension knows). Its
+launcher opens a private session using a random bootstrap key, exchanged for an
+HttpOnly SameSite cookie. API requests require the local Host, same-origin POSTs and an
+explicit request header. `/runner` and `/bridge/*` stay public for the extension, which
+authenticates with its pairing token. PINs never go into browser storage, URLs or API
+responses. The public portfolio page cannot enroll local Chrome accounts or unlock the
+vault.
 
 Setup jobs and PIN/config changes share the collector's process lock so scheduled
 runs cannot overwrite their saved credentials. Account enrollment can be cancelled
 from the page. An in-progress Fetch now is allowed to finish. Closing the admin tab
 does not stop the scheduled collector; pause it from the page when required.
-
-The equivalent optional launch commands are `npm run admin` or
-`npm run collector -- admin`. The command-line setup below remains available.
 
 ### Reusing existing Chrome sessions
 
@@ -264,26 +260,15 @@ OAuth secrets or tokens into chat or command-line arguments.
 
 ```powershell
 npm ci
+npm run register
 npm run collector -- init --accounts swati,anna,aai,bunny,teju
-npm run collector -- google-login C:\private\google-desktop-client.json
 ```
 
-Use a Google **Desktop app** OAuth client JSON and an account with editor access
-to the shared market-data folder. The command opens ordinary Google consent in
-your browser using a loopback redirect and PKCE, then encrypts the offline refresh
-token locally. It requests the broad Drive scope to write collector sources and
-the shared cache. No secrets go to GitHub Pages. If offline credentials from the
-original collector already exist outside this repository, use
-`import-google C:\private\google_token.json` instead. Google may expire or revoke
-refresh tokens; consent in an external OAuth app's Testing status can also limit
-their lifetime. Reauthorize with `google-login` when required.
-
-The PC tools of every *-view app share one **published** Google Cloud project with
-one Desktop client, separate from the viewer's web project, so offline logins do not
-expire after 7 days. Collector Admin saves the chosen client file once per Windows
-user in `%LOCALAPPDATA%\ViewApps\google-desktop-client.dpapi` (DPAPI) and uses it,
-ahead of an older copy in the collector vault, for every later Google connection;
-Health View Admin reads and writes the same file.
+`npm run register` adds the collector to View Back. Then connect Google once on View Back
+Admin with an account that can edit the shared market-data folder. View Back signs in as
+the published "view-back" Desktop app with full Drive access, using a loopback redirect
+and PKCE, and seals the offline refresh token with DPAPI in `%LOCALAPPDATA%\ViewBack`.
+Every *-view app on this PC uses that one login. No secrets go to GitHub Pages.
 
 Enroll each account separately (replace `swati` for each account):
 
@@ -304,7 +289,6 @@ collection only; no trading commands are provided.
 npm run collector -- enable
 npm run collector -- run --dry-run
 npm run collector -- run --force
-npm run collector -- install
 npm run collector -- status
 ```
 
@@ -312,7 +296,7 @@ npm run collector -- status
 several exist, set `rootId` explicitly in the private config before enabling. A
 quote-only run can reuse existing legacy snapshots before Groww profiles are
 enrolled; the status file identifies accounts still needing setup. Review a forced
-run before installing. `--force` intentionally bypasses market-hours/disabled
+run before starting automatic collection. `--force` intentionally bypasses market-hours/disabled
 gates for manual checks. Regular scheduled runs honor both.
 
 Private state defaults to `%LOCALAPPDATA%\MarketViewCollector`, outside Git. The
@@ -323,12 +307,14 @@ directory ACL. Source-body caches and checkpoint files contain financial data;
 keep the entire directory private. Do not sync it into market-data. Every command
 supports `--home C:\private\collector` for a separate installation.
 
-The task named **MarketView Progressive Collector** polls locally each minute.
-Only due runs use the network: normally every 9-11 minutes during 09:15-15:30 IST,
-Monday-Friday excluding the bundled NSE holidays. The computer must be awake and
-this Windows user logged in; the task does not store a Windows password. Disable
-collection with `npm run collector -- disable`, or remove the named task in Task
-Scheduler. Keep this checkout and the installed Node path available.
+View Back's one Windows task, **View Back**, wakes every minute inside the collection
+window and once at the daily-capture time; on each wake the collector decides whether a
+run is due. Only due runs use the network: normally every 9-11 minutes during
+09:15-15:30 IST, Monday-Friday excluding the bundled NSE holidays. The computer must be
+awake and this Windows user logged in; the task does not store a Windows password. Pause
+collection on the page or with `npm run collector -- disable`; the task is rewritten
+without the collector's times. Keep this checkout, view-back and the installed Node path
+available.
 
 `automation/calendar.json` currently covers 2026, using the
 [NSE holiday circular](https://archives.nseindia.com/content/circulars/CMTR71775.pdf).

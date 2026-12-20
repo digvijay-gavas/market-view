@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {ExtensionBridge} from '../automation/extension-bridge.mjs';
-import {createAdminServer} from '../automation/admin.mjs';
+import {createAdminServer} from './collector-host.mjs';
 test('unpacked MV3 extension pairs and captures a mocked Groww page through the real loopback bridge',{skip:!process.env.COLLECTOR_EXTENSION_TESTS,timeout:60000},async()=>{
  const vault={data:{accounts:{swati:{}}},save:async()=>{}},config={version:1,enabled:false,rootId:'synthetic',accounts:[{id:'swati'}],priceProvider:'groww-public',schedule:{open:'09:15',close:'15:30',intervalSeconds:600,jitterSeconds:60}},state={};
  let held=false;const bridge=new ExtensionBridge('synthetic',{openVault:async()=>vault,lock:async()=>{if(held)return null;held=true;return async()=>{held=false;};},readJSON:async path=>String(path).endsWith('config.json')?config:String(path).endsWith('calendar.json')?{years:[new Date().getUTCFullYear()],holidays:[]}:state,atomicJSON:async()=>{}});

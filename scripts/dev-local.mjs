@@ -1,39 +1,24 @@
-// Local developer mode: the real viewer (live from src/, no build) with Google sign-in bypassed.
-// Drive reads go through this server using the collector's saved Google credentials
-// (%LOCALAPPDATA%\MarketViewCollector vault), so no OAuth popup or PIN is needed.
+// Local developer mode: the real viewer (live from src/, no build) with Google sign-in bypassed, for
+// the developer only. Drive calls go through this server with View Back's Google login
+// (ctx.dev.googleProxy), so no OAuth popup is needed and the browser never holds a real token.
 // Bound to 127.0.0.1 only. Never deployed: the production build does not include this file.
 //
-//   npm run dev:local                      http://127.0.0.1:5174/
-//   MV_DEV_LATENCY=600 npm run dev:local   add ~600 ms per Drive call (to feel production speed)
-//   MV_DEV_CACHE_WRITE=1 npm run dev:local allow saving the shared dashboard cache (off by default:
+//   npm run dev:local                      http://127.0.0.1:5174/  (view-back dev market-view)
+//   npm run dev:local -- --write           allow saving the shared dashboard cache (off by default:
 //                                          dev code must not overwrite the cache production reads)
+//   MV_DEV_LATENCY=600 npm run dev:local   add ~600 ms per Drive call (to feel production speed)
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {resolve,extname,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {Vault,defaultHome} from '../automation/vault.mjs';
-import {accessToken} from '../automation/drive.mjs';
 import {PRICE_PROXY_URL} from '../src/config.js';
 
 const root=resolve(fileURLToPath(new URL('../',import.meta.url)));
-const port=Number(process.env.PORT||5174);
-const latency=Math.max(0,Number(process.env.MV_DEV_LATENCY||0));
-const cacheWrite=process.env.MV_DEV_CACHE_WRITE==='1';
-const hosts=new Set([`127.0.0.1:${port}`,`localhost:${port}`]);
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml'};
-
-const home=defaultHome();
-let vault=null,token=null;
-async function driveToken(force=false){
- if(token&&!force&&Date.now()<token.expiresAt)return token.value;
- vault??=await new Vault(home).open();
- token={value:await accessToken(vault.data.google),expiresAt:Date.now()+45*60000};
- return token.value;
-}
 
 // Runs before app.js: a stand-in for Google Identity Services, plus a fetch shim that sends
 // googleapis.com calls to this server. The browser never holds a real Google token.
-const stub=`(()=>{
+const stub=cacheWrite=>`(()=>{
  const READ='https://www.googleapis.com/auth/drive.readonly',WRITE=${cacheWrite};
  window.google={accounts:{oauth2:{
   initTokenClient:o=>({requestAccessToken:()=>setTimeout(()=>o.callback({access_token:'local-dev',expires_in:3600}))}),
@@ -49,23 +34,14 @@ const stub=`(()=>{
  });
 })();`;
 
-async function proxyDrive(req,res,path){
- const write=req.method!=='GET';
- if(!/^(upload\/)?drive\/v3\//.test(path)||(write&&!cacheWrite)||!['GET','POST','PATCH'].includes(req.method)){res.writeHead(403,{'Content-Type':'application/json'});return res.end('{"error":"local dev proxy: read-only"}');}
- const body=write?await new Promise(done=>{const parts=[];req.on('data',c=>parts.push(c));req.on('end',()=>done(Buffer.concat(parts)));}):undefined;
- if(latency)await new Promise(done=>setTimeout(done,latency));
- const send=async force=>fetch('https://www.googleapis.com/'+path,{method:req.method,body,headers:{Authorization:'Bearer '+await driveToken(force),...(req.headers['content-type']?{'Content-Type':req.headers['content-type']}:{})}});
- let response=await send(false);if(response.status===401)response=await send(true);
- res.writeHead(response.status,{'Content-Type':response.headers.get('content-type')||'application/json','Cache-Control':'no-store'});
- res.end(Buffer.from(await response.arrayBuffer()));
-}
-
-createServer(async(req,res)=>{
+export function createDevServer({proxy,port,write=false}){
+ const hosts=new Set([`127.0.0.1:${port}`,`localhost:${port}`]);
+ return createServer(async(req,res)=>{
  try{
   // Only same-machine pages addressed to this server (blocks DNS-rebinding pages from using the proxy).
   if(!hosts.has(req.headers.host)){res.writeHead(421);return res.end('Wrong host');}
   const url=new URL(req.url,'http://'+req.headers.host),pathname=decodeURIComponent(url.pathname);
-  if(pathname.startsWith('/dev-drive/'))return await proxyDrive(req,res,url.pathname.slice(11)+url.search);
+  if(pathname.startsWith('/dev-drive/'))return await proxy(req,res,url.pathname.slice(11)+url.search);
   let body,type;
   if(pathname==='/'||pathname==='/index.html'){
    body=(await readFile(root+'/index.html','utf8')).replace('<script src="https://accounts.google.com/gsi/client" async defer></script>','<script src="./dev/stub.js"></script>').replace('__BUILD_VERSION__','local dev');type=types['.html'];
@@ -79,7 +55,14 @@ createServer(async(req,res)=>{
   res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'});res.end(body);
  }catch(error){
   if(res.headersSent)return res.end();
-  const login=/GOOGLE_LOGIN_REQUIRED|vault|Credential/i.test(error.message||'');
-  res.writeHead(login?503:404,{'Content-Type':'text/plain'});res.end(login?'Collector Google credentials unavailable: connect Google in the collector admin first.':'Not found');
+  const login=/GOOGLE_LOGIN_REQUIRED|DESKTOP_CLIENT_REQUIRED/.test(error.message||'');
+  res.writeHead(login?503:404,{'Content-Type':'text/plain'});res.end(login?'Google is not connected: connect it on View Back Admin first.':'Not found');
  }
-}).listen(port,'127.0.0.1',()=>console.log(`Market View local dev (sign-in bypassed): http://127.0.0.1:${port}/${latency?` · +${latency} ms per Drive call`:''}${cacheWrite?' · shared cache WRITE enabled':''}`));
+ });
+}
+export async function startDevLocal(ctx,{write=false,port=Number(process.env.PORT||5174)}={}){
+ const latency=Math.max(0,Number(process.env.MV_DEV_LATENCY||0));
+ const server=createDevServer({port,write,proxy:ctx.dev.googleProxy({token:options=>ctx.google.accessToken(options),write,latency})});
+ await new Promise((done,fail)=>{server.once('error',fail);server.listen(port,'127.0.0.1',done);});
+ return {server,url:`http://127.0.0.1:${port}/`+(latency?` · +${latency} ms per Drive call`:'')+(write?' · shared cache WRITE enabled':' · read-only')};
+}

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createAdminServer} from '../automation/admin.mjs';
+import {createAdminServer} from './collector-host.mjs';
 test('bridge accepts extension-origin requests only and retains separate admin authentication',async()=>{
  let calls=0;const id='a'.repeat(32),app=createAdminServer({service:{bridge:{call:async()=>{calls++;return {action:'idle'};}}}});await new Promise(resolve=>app.server.listen(0,'127.0.0.1',resolve));
  try{

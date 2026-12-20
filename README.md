@@ -73,7 +73,7 @@ The app supports an encrypted public client ID in `src/config.js`, unlocked with
 
 `npm test` covers aggregation, partial inputs, empty accounts, dividend overlap/account separation, snapshot validation/fallback, confirmation hash matching, Drive pagination, and read-only authenticated requests. CI runs tests and the allowlisted static build. Browser validation can cover the disconnected and synthetic mocked-data interface; real Google authorization requires the user's web OAuth client and consent. Synthetic fixtures are never shown in the production app automatically.
 
-For development against your real data without Google sign-in, run `npm run dev:local` and open `http://127.0.0.1:5174/`. It serves `src/` directly (no build step; reload to see edits), skips the PIN and OAuth popup, and reads Drive through the local server using the collector's saved Google credentials (connect Google in the collector admin first). The production site (GitHub Pages) is unaffected: this mode lives only in `scripts/dev-local.mjs` and is never copied into `dist/`. It is read-only by default, so dev code cannot overwrite the shared dashboard cache that production reads. Set `MV_DEV_CACHE_WRITE=1` to allow cache writes and `MV_DEV_LATENCY=600` to add delay per Drive call so it feels like production speed.
+For development against your real data without Google sign-in, run `npm run dev:local` and open `http://127.0.0.1:5174/`. It serves `src/` directly (no build step; reload to see edits), skips the PIN and OAuth popup, and reads Drive through View Back's proxy with its Google login (`view-back dev market-view`; connect Google on View Back Admin first). It is a developer tool, not part of what is shipped. The production site (GitHub Pages) is unaffected: this mode lives only in `scripts/dev-local.mjs` and is never copied into `dist/`. It is read-only by default, so dev code cannot overwrite the shared dashboard cache that production reads. Set `MV_DEV_CACHE_WRITE=1` to allow cache writes and `MV_DEV_LATENCY=600` to add delay per Drive call so it feels like production speed.
 
 For an explicit local synthetic UI check, run `npm run test:preview` and open `http://127.0.0.1:5175/`. This separate test server mocks Google and Drive using invented data; use `synthetic.apps.googleusercontent.com` as the client ID and `synthetic-root` as the folder ID. It is never copied into `dist/`. Disconnect should remove all portfolio values and account options. The production preview remains `http://127.0.0.1:5174/` and always uses real Google authorization.
 
@@ -174,8 +174,10 @@ machine transfer and missed-day behavior. See [ARC-0001](docs/ARC-0001.md) for t
 implemented architecture. This worker runs on an awake Windows machine; GitHub
 Pages does not run it. Real account authentication is a separate setup step.
 
-Double-click **Collector Admin.vbs** for local PIN entry, Groww enrollment, Google
-Drive connection, scheduling controls and status. The admin page runs only on the
+Open **View Back Admin** (the private PC host shared by the *-view apps, `../view-back`;
+see [ARC-0004](docs/ARC-0004.md)) and choose **Market View collector** for local PIN
+entry, Groww enrollment, scheduling controls and status. Google is connected once there
+for every view app. The admin page runs only on the
 collector computer and is excluded from GitHub Pages. See the [admin setup guide](docs/COLLECTOR.md#admin-page-recommended).
 
 The Chrome extension now collects holdings inside existing signed-in profiles.
