@@ -57,6 +57,14 @@ if(usageMode){
  docs['usage-a']={version:1,user:{id:'22222222',name:'Synthetic Parent',email:'parent@example.test'},visits:[v('pa1',3000,25,{signIn:true,views:{holdings:15*60000,overview:6*60000,data:4*60000},features:{holding:4,refresh:1,live:2},holdings:{'SYNTHETIC Alpha':3,'SYNTHETIC Beta':1}}),v('pa2',90,12,{views:{overview:9*60000,allocation:3*60000},features:{'chart-tab':2,range:1}})]};
  docs['usage-b']={version:1,user:{id:'33333333',name:'Synthetic Child',email:'child@example.test'},visits:[v('ch1',400,4,{device:'phone',signIn:true,views:{overview:4*60000},features:{}})]};
 }
+// Satellite groups (groups=1): the collector's copy, naming invented symbols.
+if(window.location?.search?.includes('groups=1')){
+ const symbols={'synthetic-alpha':'ALPHA','synthetic-beta':'BETA'};
+ for(const id of ['snapshot-one','snapshot-two'])for(const row of docs[id].tables.holdings)row.symbol=symbols[row.groww_slug];
+ children['synthetic-root'].push({...folder('mv-data','market-view-data'),parents:['synthetic-root']});
+ children['mv-data']=[file('groups-copy','_market-view-groups.json'),...(children['mv-data']||[])];
+ docs['groups-copy']={version:1,savedAt:'2026-01-01T10:00:00Z',groups:[{name:'Synthetic compounders',symbols:['ALPHA','ABSENT']},{name:'Small bets',symbols:['BETA']}]};
+}
 let appCacheFile=null,appCacheData=null;
 if(typeof localStorage!=='undefined'){try{appCacheData=JSON.parse(localStorage.getItem('marketView.syntheticDriveCache'));if(appCacheData)appCacheFile={id:'synthetic-cache',size:'1000',name:localStorage.getItem('marketView.syntheticCacheName'),mimeType:'application/json',parents:['synthetic-root'],capabilities:{canEdit:true}};}catch{}}
 let mediaDownloads=0;

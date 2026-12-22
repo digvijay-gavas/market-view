@@ -9,6 +9,7 @@ import {raceScale,raceProgress,shortAgo,accountColors,donutSlices,ACCOUNT_COLORS
 import {decryptClientId,rememberUnlock,restoreUnlock,touchUnlock,forgetUnlock} from './pin.js';
 import {RefreshSchedule} from './refresh.js';
 import {holdingPeriod,periodLabel,dayFromTrend,groupHoldings,matchCore,validCore,CORE_FILE} from './holding-detail.js';
+import {GROUPS_FILE,validGroups,matchGroups,planetName} from './groups.js';
 import {PortfolioCache,samePortfolio} from './cache.js';
 import {buildPortfolio,numeric} from './model.js';
 import {DriveReader,folderId,mapLimit} from './drive.js';
@@ -145,7 +146,7 @@ function clearData() {
   generation++;selectionRoot=null;selectedAccounts=null;controller?.abort();controller=null;reader=null;store=null;selectedRoot=null;busy=false;live.clear();$('live-bar').hidden=true;$('topbar-pill').hidden=false;
   $('dashboard').hidden=true;$('folder-panel').hidden=true;
   document.documentElement.classList.remove('app-loaded');currentWarnings=[];sourcePage=warningPage=allocationPage=0;showView('overview');
-  for(const id of ['source-pages','warning-pages','history-chart'])$(id).replaceChildren();history=null;historyRoot=null;trends=null;
+  for(const id of ['source-pages','warning-pages','history-chart'])$(id).replaceChildren();history=null;historyRoot=null;trends=null;groupList=null;
   $('back-portfolio').hidden=true;
   for(const id of ['positions','stats','allocation','largest','provenance','warnings','folder-results'])$(id).replaceChildren();
   $('account-options').replaceChildren();$('account-panel').hidden=true;$('account-button').setAttribute('aria-expanded','false');$('account-button').textContent='Accounts: All accounts ▾';$('account-chip').hidden=true;$('menu-dashboard').hidden=true;$('folder-id').value='';$('search').value='';$('freshness').textContent='';$('store-name').textContent='Portfolio';
@@ -302,6 +303,11 @@ async function loadHistory(force=false){
   const mv=await cloudCache.mvFolder(rootId),cf=mv&&(await cloudCache.list("trashed = false and '"+mv.id+"' in parents and name = '"+CORE_FILE+"'"))[0];
   coreList=cf?validCore(await cloudCache.request('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(cf.id)+'?alt=media&supportsAllDrives=true')):null;
  }catch{coreList=null;}
+ // Satellite groups (ARC-0005); with them the Core/Satellite view becomes the groups' view.
+ try{
+  const mv=await cloudCache.mvFolder(rootId),gf=mv&&(await cloudCache.list("trashed = false and '"+mv.id+"' in parents and name = '"+GROUPS_FILE+"'"))[0];
+  groupList=gf?validGroups(await cloudCache.request('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(gf.id)+'?alt=media&supportsAllDrives=true')):null;
+ }catch{groupList=null;}
  if(store?.root?.id===rootId){renderHistory();renderPositions();renderCoreSat(current());}
 }
 const signedPct=v=>(v>0?'+':'')+v.toFixed(2)+'%';
@@ -622,8 +628,10 @@ function renderDonut(p){
 // the lists are not drawn; a line says how many there are. The user may replace the Core list with
 // their own ticks (kept in this browser). Area = value, colour = return; each planet shows its own
 // return and profit/loss, and tapping one opens its holdings below.
-let coreKeys=null,coreQuery='',coreList=null,planetSel='core';const expanded=new Set();
+let coreKeys=null,coreQuery='',coreList=null,groupList=null,planetSel='core';const expanded=new Set();
 const CORE_COLOR=ACCOUNT_COLORS[0],SAT_COLORS=[ACCOUNT_COLORS[3],ACCOUNT_COLORS[2],ACCOUNT_COLORS[4],ACCOUNT_COLORS[5]];
+// Groups can be more than the satellites of Core, so they use every account colour before repeating.
+const GROUP_COLORS=[...SAT_COLORS,ACCOUNT_COLORS[0],ACCOUNT_COLORS[1]].filter(Boolean);
 const brief=a=>a.length>6?a.slice(0,6).join(', ')+' and '+(a.length-6)+' more':a.join(', ');
 function coreGroups(held){
  const own=coreKeys!==null,m=coreList?matchCore(held,coreList.core):{keys:[],unmatched:[]};
@@ -638,25 +646,27 @@ function sideStats(rows){
 }
 const planetFill=ret=>!numeric(ret)?'hsl(200 8% 40%)':ret>=0?`hsl(155 52% ${30+Math.min(ret,40)/40*18}%)`:`hsl(8 62% ${34+Math.min(-ret,40)/40*16}%)`;
 const compactMoney=v=>{if(!numeric(v))return '—';const a=Math.abs(v),s=v<0?'−':'+';return s+'₹'+(a>=1e7?(a/1e7).toFixed(2)+'Cr':a>=1e5?(a/1e5).toFixed(2)+'L':a>=1e3?(a/1e3).toFixed(1)+'k':Math.round(a));};
-function planetSvg(split){
- const coreG=split.groups[0],sats=split.groups.slice(1),coreR=84,k=coreG.value>0?coreR/Math.sqrt(coreG.value):1;
+function planetSvg(split,all=null){
+ const coreG=all||split.groups[0],sats=split.groups.slice(all?0:1),coreR=84,k=coreG.value>0?coreR/Math.sqrt(coreG.value):1;
  const pick=id=>{planetSel=id;renderCoreSat(current());};
  // Flat solid circles, packed tight around Core; the view box is cropped to what is drawn so the
  // picture fills its card instead of leaving empty orbit space.
- const items=[],ring=sats.length?coreR+Math.max(...sats.map(g=>Math.max(38,Math.min(60,k*Math.sqrt(Math.max(g.value,0))))))+10:0;
+ const items=[],widest=sats.length?Math.max(...sats.map(g=>Math.max(38,Math.min(60,k*Math.sqrt(Math.max(g.value,0)))))):0,ring=sats.length?Math.max(coreR+widest+10,sats.length*(widest+3)/Math.PI):0;
  sats.forEach((g,i)=>{const a=-Math.PI/4+i*(2*Math.PI/Math.max(1,sats.length)),r=Math.max(38,Math.min(60,k*Math.sqrt(Math.max(g.value,0))));items.push({g,r,x:ring*Math.cos(a),y:ring*Math.sin(a),sat:true});});
  items.push({g:coreG,r:coreR,x:0,y:0,sat:false});
  const x0=Math.min(...items.map(q=>q.x-q.r))-4,x1=Math.max(...items.map(q=>q.x+q.r))+4,y0=Math.min(...items.map(q=>q.y-q.r))-4,y1=Math.max(...items.map(q=>q.y+q.r))+4;
- const el=svg('svg',{viewBox:`${x0.toFixed(1)} ${y0.toFixed(1)} ${(x1-x0).toFixed(1)} ${(y1-y0).toFixed(1)}`,class:'planets',role:'group','aria-label':'Core and its satellites'});
+ const el=svg('svg',{viewBox:`${x0.toFixed(1)} ${y0.toFixed(1)} ${(x1-x0).toFixed(1)} ${(y1-y0).toFixed(1)}`,class:'planets',role:'group','aria-label':all?'Portfolio and its satellite groups':'Core and its satellites'});
  for(const q of items){
   const g=q.g,label=`${g.name}: ${g.rows.length} holdings, ${money(g.value)}${numeric(g.returnPct)?', return '+pct(g.returnPct):''}`;
-  const n=svg('g',{class:'planet '+(q.sat?'planet-sat':'planet-core')+(planetSel===g.id?' planet-on':''),tabindex:'0',role:'button','aria-label':label,'aria-pressed':String(planetSel===g.id)});
+  // The whole-portfolio centre is a picture, not a choice: its holdings are the groups'.
+  const hub=all&&!q.sat;
+  const n=hub?svg('g',{class:'planet-hub',role:'img','aria-label':label}):svg('g',{class:'planet '+(q.sat?'planet-sat':'planet-core')+(planetSel===g.id?' planet-on':''),tabindex:'0',role:'button','aria-label':label,'aria-pressed':String(planetSel===g.id)});
   const c=svg('circle',{cx:q.x,cy:q.y,r:q.r,fill:q.sat?(g.rows.length?planetFill(g.returnPct):'#2a3236'):CORE_COLOR}),t=svg('title');t.textContent=label;n.append(c,t);
-  const lines=q.sat?[[g.name.slice(0,10),13,'planet-name'],[g.rows.length?(numeric(g.returnPct)?pct(g.returnPct):'—'):'none held',13,''],[g.rows.length?compactMoney(g.pnl):'',11,'planet-sub']]
-   :[['CORE',13,'planet-name'],[numeric(g.share)?g.share.toFixed(0)+'%':'—',30,'planet-big'],[numeric(g.returnPct)?pct(g.returnPct):'—',15,''],[compactMoney(g.pnl),12,'planet-sub']];
+  const lines=q.sat?[...(all?planetName(g.name).map(line=>[line,10,'planet-name']):[[g.name.slice(0,10),13,'planet-name']]),[g.rows.length?(numeric(g.returnPct)?pct(g.returnPct):'—'):'none held',13,''],[g.rows.length?compactMoney(g.pnl):'',11,'planet-sub']]
+   :[[all?'ALL':'CORE',13,'planet-name'],[all?String(g.rows.length):numeric(g.share)?g.share.toFixed(0)+'%':'—',30,'planet-big'],[numeric(g.returnPct)?pct(g.returnPct):'—',15,''],[compactMoney(g.pnl),12,'planet-sub']];
   let cur=q.y-lines.reduce((s,[,sz])=>s+sz*1.2,0)/2;
   for(const [txt,size,cls2] of lines){const base=cur+size*0.95;cur+=size*1.2;const tx=svg('text',{x:q.x,y:base,'text-anchor':'middle',class:'planet-text '+(cls2||''),'font-size':size});tx.textContent=txt;n.append(tx);}
-  n.addEventListener('click',()=>pick(g.id));n.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick(g.id);}});el.append(n);
+  if(!hub){n.addEventListener('click',()=>pick(g.id));n.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick(g.id);}});}el.append(n);
  }
  return el;
 }
@@ -679,8 +689,30 @@ function groupPanel(g,colour,partial){
  if(g.rows.length>6){const more=text('button',open?'Show fewer':`Show all ${g.rows.length}`,'side-more');more.type='button';more.addEventListener('click',()=>{open?expanded.delete(g.id):expanded.add(g.id);renderCoreSat(current());});bars.append(more);}
  box.append(bars);return box;
 }
+// The groups' view: one planet per group around the whole portfolio. A holding in no group gets a
+// "Not grouped" planet, so nothing held is left out of the picture.
+function renderGroups(wrap,held){
+ const matched=matchGroups(held,groupList.groups),whole=groupHoldings(held,[],matched),groups=whole.groups.slice(1);
+ if(whole.other.rows.length)groups.push({...whole.other,id:'ungrouped',name:'Not grouped',role:'satellite'});
+ if(!groups.some(g=>g.id===planetSel))planetSel=groups.find(g=>g.rows.length)?.id||groups[0].id;
+ const cost=groups.reduce((s,g)=>s+g.cost,0),value=groups.reduce((s,g)=>s+g.value,0);
+ const all={id:'all',name:'Portfolio',rows:held,value,share:100,pnl:held.length?value-cost:null,returnPct:cost>0?(value/cost-1)*100:null};
+ const colour=i=>groups[i].id==='ungrouped'?'#4a5558':GROUP_COLORS[i%GROUP_COLORS.length];
+ $('core-note').textContent=`Satellite groups from portfolio_subgroups.json${groupList.savedAt?' (saved '+ago(groupList.savedAt)+')':''}, copied by the collector with each daily capture.${whole.other.rows.length?' '+whole.other.rows.length+' holdings are in no group.':''}`;
+ if(!held.length){wrap.append(text('p','No holdings to split.','fine'));return;}
+ const sky=text('div','','planet-sky');sky.append(planetSvg({groups},all));
+ const stack=text('div','','corsat-stack');stack.setAttribute('role','img');stack.setAttribute('aria-label','Share of portfolio by group');
+ groups.forEach((g,i)=>{if(numeric(g.share)&&g.share>0){const seg=text('span',g.share>=12?g.name+' '+g.share.toFixed(0)+'%':'');seg.style.width=g.share+'%';seg.style.background=colour(i);seg.title=g.name+' '+g.share.toFixed(1)+'%';stack.append(seg);}});
+ sky.append(stack,text('p','Planet area = value · green = gain, red = loss · tap a planet for its holdings','fine planet-key'));
+ const side=text('div','','side-panels');
+ groups.forEach((g,i)=>{const missing=matched[i]?.unmatched||[];side.append(groupPanel(g,colour(i),missing.length?'Not held: '+brief(missing):''));});
+ const right=text('div','','planet-side');right.append(side);wrap.append(sky,right);
+ if(planetScroll){planetScroll=false;side.querySelector('.side-on')?.scrollIntoView({block:'nearest',behavior:'smooth'});}
+}
 function renderCoreSat(p){
  const wrap=$('corsat'),held=p.positions.filter(r=>!r.placeholder&&numeric(r.value)&&r.value>0);wrap.replaceChildren();
+ $('core-toggle').hidden=Boolean(groupList);$('corsat-title').textContent=groupList?'Satellites':'Core and satellite';$('show-corsat').textContent=groupList?'Satellites':'Core / Satellite';
+ if(groupList)return renderGroups(wrap,held);
  const {split,own,coreUnmatched,sats}=coreGroups(held),chosen=new Set(split.groups[0].rows.map(r=>r.key));
  if(!split.groups.some(g=>g.id===planetSel))planetSel='core';
  // With no satellite list in the Market data, everything outside Core is the one satellite.

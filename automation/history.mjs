@@ -2,6 +2,7 @@
 // latest capture on or before that day) valued at that day's closing price, plus open-holdings
 // XIRR from the purchase lots bought by then. Written by the collector to
 // market-view-data/_market-view-history.json; the viewer only reads it.
+import {GROUPS_FILE,GROUPS_SOURCE,parseGroups} from '../src/groups.js';
 import {openHoldingsXirr} from '../src/xirr.js';
 import {dmaSeries,TRENDS_FILE,DMA_WINDOW,TREND_KEEP} from '../src/trends.js';
 export const HISTORY_FILE='_market-view-history.json';
@@ -110,6 +111,19 @@ export async function compileHistory(publisher,{instruments={},fetcher=fetch,del
 // its own folder, so each list's newest capture is copied there every day as names and exchange
 // symbols (no prices or ratios).
 export const CORE_FILE='_market-view-core.json';
+// Satellite groups (ARC-0005): the family's own file in market-data, copied beside the Core list. A
+// file that cannot be read as groups leaves the last copy; a removed file empties it.
+export async function copyGroups(publisher,store,{now=new Date()}={}){
+ const file=(await publisher.children([publisher.rootId])).filter(f=>f.name===GROUPS_SOURCE).sort((a,b)=>String(b.modifiedTime).localeCompare(String(a.modifiedTime)))[0];
+ if(!file){
+  if((await publisher.children([store.rootId])).some(f=>f.name===GROUPS_FILE))await store.jsonFile(GROUPS_FILE,store.rootId,{version:1,generatedAt:now.toISOString(),savedAt:null,groups:[]});
+  return {copied:false,reason:'NO_GROUPS_FILE'};
+ }
+ let groups=null;try{groups=parseGroups(await publisher.readJSON(file));}catch(error){if(error.authExpired)throw error;}
+ if(!groups)return {copied:false,reason:'GROUPS_INVALID'};
+ await store.jsonFile(GROUPS_FILE,store.rootId,{version:1,generatedAt:now.toISOString(),savedAt:file.modifiedTime||null,groups});
+ return {copied:true,groups:groups.map(g=>[g.name,g.symbols.length])};
+}
 export async function copyCoreList(publisher,store,{now=new Date()}={}){
  const FOLDER='application/vnd.google-apps.folder',SNAP=/^\d{8}T\d{6}Z__[0-9a-f]{12}\.json$/;
  const top=(await publisher.children([publisher.rootId])).filter(f=>f.name==='screener.watchlist'&&f.mimeType===FOLDER);if(!top.length)return {copied:false,reason:'NO_WATCHLIST_DATASET'};
