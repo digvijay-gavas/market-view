@@ -91,9 +91,55 @@ test('viewer side: dividends are a market-view dataset shaped like the Market ap
 });
 test('reports page: the sidebar\'s "Change Groww PIN" is not a PIN prompt',async()=>{
  const {probeReports}=await import('../extension/extras.js');
- const page=(text,inputs=0)=>{globalThis.document={body:{innerText:text},querySelectorAll:()=>({length:inputs})};try{return probeReports();}finally{delete globalThis.document;}};
+ const page=(text,inputs=0)=>{globalThis.document={body:{innerText:text},querySelectorAll:()=>Array.from({length:inputs},()=>({getClientRects:()=>[1]}))};try{return probeReports();}finally{delete globalThis.document;}};
  const signedIn=page('Reports\nChange Password\nChange Groww PIN\nTrading controls\nSelect a report to get started\nDividend report');
  assert.equal(signedIn.pin,false);assert.equal(signedIn.ready,true);assert.equal(signedIn.signedOut,false);
  assert.equal(page('Enter Groww PIN\nForgot PIN?').pin,true);
- assert.equal(page('Reports',1).pin,true);
+ const box=page('Reports',1);assert.equal(box.pin,false);assert.equal(box.challenge,true);
+ // The report list wins over a password box or a stray "verification code" elsewhere on the page.
+ assert.equal(page('Dividend report\nverification code',1).challenge,false);
+});
+
+// Reports-page capture against a scripted page: each probe takes the next state (the last one repeats).
+async function reports(states,{unlock=null}={}){
+ const {captureDividends,probeReports,clickText}=await import('../extension/extras.js');
+ const {fillPinInPage}=await import('../extension/holdings.js');
+ let clock=0,index=0,filled=0,downloaded=null,onCreated;
+ const chromeApi={tabs:{create:async()=>({id:1}),get:async()=>({status:'complete',url:'https://groww.in/user/profile/report'}),remove:async()=>{}},
+  downloads:{onCreated:{addListener:f=>{onCreated=f;},removeListener:()=>{}},search:async()=>[{state:'complete',filename:'C:\\D\\Dividend_Report.pdf'}]},
+  scripting:{executeScript:async({func,args})=>{
+   if(func===probeReports)return [{result:{ready:false,download:false,pin:false,challenge:false,rejected:false,signedOut:false,...states[Math.min(index++,states.length-1)]}}];
+   if(func===fillPinInPage){filled++;assert.deepEqual(args,['1234']);return [{result:{filled:true}}];}
+   if(func===clickText){if(args[0]==='Download'&&!downloaded)downloaded=7;return [{result:true}];}
+  }}};
+ const result=await captureDividends(chromeApi,{delay:async ms=>{clock+=ms;if(downloaded)onCreated({id:downloaded});},now:()=>clock+1,unlock});
+ return {result,filled};
+}
+const READY={ready:true,download:true};
+test('reports page asking for the PIN: typed once, then the report downloads',async()=>{
+ const r=await reports([{pin:true},READY],{unlock:async()=>'1234'});
+ assert.equal(r.filled,1);assert.equal(r.result.downloadId,7);
+});
+test('reports page: a PIN that stays refused is typed once and reported as rejected',async()=>{
+ for(const states of [[{pin:true}],[{pin:true},{pin:true,rejected:true}]]){
+  const r=await reports(states,{unlock:async()=>'1234'});assert.equal(r.filled,1);assert.equal(r.result.error,'PIN_REJECTED');}
+});
+test('reports page: no PIN is typed when the collector does not allow it or for another sign-in step',async()=>{
+ assert.deepEqual(await reports([{pin:true}]),{result:{error:'PIN_REQUIRED'},filled:0});
+ assert.deepEqual(await reports([{challenge:true}],{unlock:async()=>'1234'}),{result:{error:'DIVIDENDS_VERIFICATION'},filled:0});
+});
+test('reports page: "Log in" while loading is not signed out; a lasting one is',async()=>{
+ assert.equal((await reports([{signedOut:true},{signedOut:true},READY])).result.downloadId,7);
+ assert.equal((await reports([{signedOut:true}])).result.error,'AUTH_REQUIRED');
+});
+test('a dividend download asked for by hand leaves the failed page open',async()=>{
+ const {captureDividends}=await import('../extension/extras.js');
+ for(const keepFailedTab of [true,false]){
+  let clock=0,removed=0,shown=0;
+  const chromeApi={tabs:{create:async()=>({id:1}),get:async()=>({status:'complete',url:'https://groww.in/x'}),update:async()=>({windowId:2}),remove:async()=>{removed++;}},
+   windows:{update:async()=>{shown++;}},downloads:{onCreated:{addListener:()=>{},removeListener:()=>{}}},
+   scripting:{executeScript:async()=>[{result:{signedOut:true}}]}};
+  const r=await captureDividends(chromeApi,{delay:async ms=>{clock+=ms;},now:()=>clock+1,keepFailedTab});
+  assert.equal(r.error,'AUTH_REQUIRED');assert.deepEqual([removed,shown],keepFailedTab?[0,2]:[1,1]);
+ }
 });

@@ -6,6 +6,8 @@
 //  - Dividends: Groww's "Dividend report" (a PDF for the current financial year, the period Groww
 //    offers by default), from the reports page; read by the collector the same way.
 // Page functions below run inside the page (chrome.scripting) and must be self-contained.
+import {fillPinInPage} from './holdings.js';
+
 export const SMALLCASE_URL=id=>'https://smallcases.groww.in/smallcase/'+encodeURIComponent(id)+'/stocks';
 export const PNL_URL='https://groww.in/report/profit-loss/stocks?type=current-financial-year';
 export const REPORTS_URL='https://groww.in/user/profile/report';
@@ -18,7 +20,7 @@ export function quantitiesChanged(previous,rows){
 }
 export function clickText(want){
  // Innermost visible element whose whole text is `want` (Groww/smallcase have no test hooks).
- const all=[...document.querySelectorAll('body *')].filter(e=>e.textContent.trim()===want&&e.getClientRects().length);
+ const all=[...document.querySelectorAll('body *')].filter(e=>e.textContent.trim().toLowerCase()===want.toLowerCase()&&e.getClientRects().length);
  const el=all.at(-1);if(!el)return false;
  const target=el.closest('button,a,[role="button"],[role="tab"]')||el;target.click();return true;
 }
@@ -63,8 +65,13 @@ export function probePnl(){
 export function probeReports(){
  const text=document.body?.innerText||'';
  // The profile sidebar always lists "Change Groww PIN": only an actual PIN prompt counts.
- const pin=/Enter (your )?(Groww )?PIN|Forgot (Groww )?PIN/i.test(text)||document.querySelectorAll('input[type=password],input[autocomplete="one-time-code"]').length>0;
- return {ready:/Dividend report/i.test(text),download:/\bDownload\b/.test(text),pin,signedOut:/\bLog ?in\b|\bSign ?up\b/i.test(text)&&!/Dividend report/i.test(text)};
+ const pin=/Enter (your )?(Groww )?PIN|Forgot (Groww )?PIN/i.test(text);
+ // With the report list on screen, hidden boxes or stray words elsewhere on the page are not a sign-in
+ // step. Without it, a visible password or code box (no PIN prompt) or a captcha is one.
+ const ready=/Dividend report/i.test(text);
+ const boxes=[...document.querySelectorAll('input[type=password],input[autocomplete="one-time-code"]')].filter(e=>e.getClientRects().length);
+ const challenge=!pin&&!ready&&(boxes.length>0||/captcha|enter.*otp|verification code/i.test(text));
+ return {ready,download:/\bDownload\b/.test(text),pin,challenge,rejected:/incorrect pin|invalid pin|wrong pin/i.test(text),signedOut:/\bLog ?in\b|\bSign ?up\b/i.test(text)&&!ready};
 }
 
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
@@ -124,30 +131,45 @@ export async function capturePnl(chromeApi,{delay=pause,timeoutMs=150000,windowI
  }finally{if(listener)chromeApi.downloads.onCreated.removeListener(listener);await chromeApi.tabs.remove(tab.id).catch(()=>{});}
 }
 // Reports page → "Dividend report" → Download. The PDF is claimed the same way as the P&L workbook.
-export async function captureDividends(chromeApi,{delay=pause,timeoutMs=150000,windowId,now=Date.now}={}){
- const tab=await openTab(chromeApi,REPORTS_URL,windowId);let listener;
+// `unlock` (given only when the collector allows it) returns the saved PIN; it is typed at most once.
+export async function captureDividends(chromeApi,{delay=pause,timeoutMs=150000,windowId,now=Date.now,unlock=null,keepFailedTab=false}={}){
+ const tab=await openTab(chromeApi,REPORTS_URL,windowId);let listener,keep=false;
+ // Shown while it works: in a hidden tab of the minimized window the page did not load for every account.
+ const show=async()=>{try{const t=await chromeApi.tabs.update(tab.id,{active:true});await chromeApi.windows.update(t.windowId,{state:'normal',focused:true});}catch{}};
+ await show();
+ // A run asked for by hand leaves the failed page open, to be looked at.
+ const failed=async error=>{if(keepFailedTab){keep=true;await show();}return {error};};
  try{
-  const deadline=now()+timeoutMs;let opened=0,clickedAt=0,downloadId=null;
+  const deadline=now()+timeoutMs;let opened=0,clickedAt=0,downloadId=null,enteredAt=0,signedOutAt=0;
   listener=item=>{if(clickedAt&&downloadId===null)downloadId=item.id;};chromeApi.downloads.onCreated.addListener(listener);
   while(now()<deadline){
    await delay(1500);
    if(downloadId!==null){
     const [item]=await chromeApi.downloads.search({id:downloadId});
-    if(item?.state==='complete')return /Dividend[^\\/]*\.pdf$/i.test(item.filename||'')?{path:item.filename,downloadId}:{error:'DIVIDENDS_UNEXPECTED_FILE'};
-    if(item?.state==='interrupted')return {error:'DIVIDENDS_DOWNLOAD_FAILED'};continue;
+    if(item?.state==='complete')return /Dividend[^\\/]*\.pdf$/i.test(item.filename||'')?{path:item.filename,downloadId}:failed('DIVIDENDS_UNEXPECTED_FILE');
+    if(item?.state==='interrupted')return failed('DIVIDENDS_DOWNLOAD_FAILED');continue;
    }
-   if(clickedAt){if(now()-clickedAt>30000)return {error:'DIVIDENDS_DOWNLOAD_NOT_STARTED'};continue;}
+   if(clickedAt){if(now()-clickedAt>30000)return failed('DIVIDENDS_DOWNLOAD_NOT_STARTED');continue;}
    if(!await loaded(chromeApi,tab.id,'https://groww.in/'))continue;
    const p=await run(chromeApi,tab.id,probeReports);
-   if(p.pin||p.signedOut)return {error:'AUTH_REQUIRED'};
+   if(enteredAt&&p.rejected)return failed('PIN_REJECTED');
+   if(p.pin){
+    if(enteredAt){if(now()-enteredAt>10000)return failed('PIN_REJECTED');continue;}
+    if(!unlock)return failed('PIN_REQUIRED');
+    let pin=await unlock();try{const result=await run(chromeApi,tab.id,fillPinInPage,[pin]);if(result?.error)return failed(result.error);}finally{pin=null;}
+    enteredAt=now();opened=0;continue;
+   }
+   // A page still loading can show "Log in" before its content: only a lasting one means signed out.
+   if(p.signedOut||p.challenge){signedOutAt||=now();if(now()-signedOutAt>6000)return failed(p.challenge?'DIVIDENDS_VERIFICATION':'AUTH_REQUIRED');continue;}
+   signedOutAt=0;
    if(!p.ready)continue;
    // Open the dividend panel once, then wait for its Download button.
    if(!opened){if(await run(chromeApi,tab.id,clickText,['Dividend report']))opened=now();continue;}
    if(now()-opened<3000||!p.download)continue;
    if(await run(chromeApi,tab.id,clickText,['Download']))clickedAt=now();
   }
-  return {error:'DIVIDENDS_TIMEOUT'};
- }finally{if(listener)chromeApi.downloads.onCreated.removeListener(listener);await chromeApi.tabs.remove(tab.id).catch(()=>{});}
+  return failed('DIVIDENDS_TIMEOUT');
+ }finally{if(listener)chromeApi.downloads.onCreated.removeListener(listener);if(!keep)await chromeApi.tabs.remove(tab.id).catch(()=>{});}
 }
 // After the collector has read the workbook: delete it from disk and from Chrome's download list.
 export async function discardDownload(chromeApi,downloadId){

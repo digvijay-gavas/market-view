@@ -78,10 +78,16 @@ export class ExtensionBridge{
     if(!ext.request||Date.parse(ext.request.expiresAt)<+now)ext.request={id:randomBytes(24).toString('base64url'),issuedAt:now.toISOString(),expiresAt:new Date(+now+180000+120000*(extras.smallcases.length+(extras.pnl||extras.pnlIfChanged?1:0)+(extras.dividends?1:0))).toISOString(),extras};
     if(!['queued','running'].includes(ext.operation?.phase))ext.operation=queuedCapture(now);
     Object.assign(ext.operation,{phase:'running',startedAt:ext.operation.startedAt||now.toISOString(),deadlineAt:ext.request.expiresAt,captureRequestId:ext.request.id});
-    await vault.save();return {action:'capture',account:input.account,requestId:ext.request.id,expiresAt:ext.request.expiresAt,...(ext.request.extras||{smallcases:[],pnl:false,dividends:false})};
+    await vault.save();return {action:'capture',account:input.account,requestId:ext.request.id,expiresAt:ext.request.expiresAt,...(ext.request.extras||{smallcases:[],pnl:false,dividends:false}),dividendPin:true};
    }
    this.request(ext,input,now);
    if(action==='unlock'){
+    // The dividend reports page may ask again after holdings: one more issue, for that page only.
+    // A pending attempt is acceptable only if it is this request's own (holdings were then read).
+    if(input.purpose==='dividends'){
+     if(!ext.request.extras?.dividends||ext.request.dividendPinIssued||secret.pinAttemptPending&&!ext.request.pinIssued)fail('PIN_CHECK_REQUIRED');if(!/^\d{4}$/.test(secret.pin||''))fail('PIN_REQUIRED');
+     secret.pinAttemptPending=true;ext.request.dividendPinIssued=true;await vault.save();return {pin:secret.pin};
+    }
     if(secret.pinAttemptPending||ext.request.pinIssued)fail('PIN_CHECK_REQUIRED');if(!/^\d{4}$/.test(secret.pin||''))fail('PIN_REQUIRED');
     secret.pinAttemptPending=true;ext.request.pinIssued=true;await vault.save();return {pin:secret.pin};
    }
@@ -93,7 +99,9 @@ export class ExtensionBridge{
     for(const r of input.rows)if(r&&(!['NSE','BSE'].includes(r.exchange)||typeof r.symbol!=='string'||!/^[A-Z0-9&_.-]{1,24}$/.test(r.symbol))){delete r.exchange;delete r.symbol;}
     const rows=input.rows.map(r=>Object.fromEntries(fields.filter(k=>r[k]!==undefined).map(k=>[k,r[k]])));validateProgressive({dataset:'portfolio.positions',tables:{positions:rows}});
     noteQuantityChange(ext,rows,now);const extrasResult=await acceptExtras(ext,input.extras,ext.request.extras,now);
-    ext.capture={rows,capturedAt:new Date(captured).toISOString(),requestId:ext.request.id};ext.request=null;ext.manualRequestedAt=null;ext.lastError=null;ext.retryAt=null;secret.pinAttemptPending=false;
+    ext.capture={rows,capturedAt:new Date(captured).toISOString(),requestId:ext.request.id};ext.request=null;ext.manualRequestedAt=null;ext.lastError=null;ext.retryAt=null;
+    // A PIN the reports page rejected stays guarded: no further automatic PIN use until checked.
+    secret.pinAttemptPending=input.extras?.dividends?.error==='PIN_REJECTED';
     ext.operation||=queuedCapture(now);Object.assign(ext.operation,{phase:'captured',captureRequestId:ext.capture.requestId,capturedAt:ext.capture.capturedAt,positions:rows.length,error:null,publishState:'pending',deadlineAt:new Date(+now+600000).toISOString()});
     const state=await this.deps.readJSON(join(this.home,'state.json'),{});if(state.blocked)delete state.blocked[input.account];await vault.save();await this.deps.atomicJSON(join(this.home,'state.json'),state);accepted={account:input.account,id:ext.operation.id};return {accepted:true,positions:rows.length,capturedAt:ext.capture.capturedAt,...extrasResult};
    }

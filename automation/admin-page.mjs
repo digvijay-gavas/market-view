@@ -27,7 +27,7 @@ export const MESSAGES = {
   CANCELLED: 'Setup cancelled.', SETUP_OR_RUNTIME_ERROR: 'The operation could not finish. Check the account window and try again.',
   PDFTOTEXT_MISSING: 'pdftotext was not found on this PC (it comes with Git for Windows); dividend reports cannot be read.',
   DIVIDENDS_UNEXPECTED_FILE: 'The downloaded file did not look like Groww’s dividend report.', DIVIDEND_REPORT_UNRECOGNISED: 'The dividend report’s layout was not recognised.',
-  DIVIDENDS_TIMEOUT: 'Groww’s reports page did not offer the dividend report in time.', DIVIDENDS_DOWNLOAD_NOT_STARTED: 'The dividend report download did not start.',
+  DIVIDENDS_VERIFICATION: 'Groww’s reports page asked for a password, code or captcha.', DIVIDENDS_TIMEOUT: 'Groww’s reports page did not offer the dividend report in time.', DIVIDENDS_DOWNLOAD_NOT_STARTED: 'The dividend report download did not start.',
   SAVED_PROFILE_UNAVAILABLE: 'That saved Chrome session is no longer available. Choose another session.',
   PROFILE_BUSY_OR_UNAVAILABLE: 'The saved profile is busy or could not open. Close its other collector window, then retry.',
   NORMAL_CHROME_PROFILE_UNSUPPORTED: 'Choose a saved collector session instead of the normal Chrome data directory.',
@@ -89,6 +89,7 @@ export const PAGE = {
           {id: 'open-account-chrome', label: 'Open account Chrome profile', secondary: true, working: 'Opening…'},
           {id: 'pair-extension', label: 'Pair Chrome extension', working: 'Creating code…'},
           {id: 'capture-extension', label: 'Reconcile positions', secondary: true, working: 'Requesting…'},
+          {id: 'capture-dividends', label: 'Download dividends now', secondary: true, working: 'Requesting…'},
           {id: 'revoke-extension', label: 'Revoke extension pairing', secondary: true, working: 'Revoking…', confirm: 'Revoke this account’s extension pairing? It needs a new pairing code afterwards.'}],
       }},
     {id: 'bm', eyebrow: 'BM smallcase', title: 'BM weights', wide: false,
@@ -174,7 +175,7 @@ export function pageStatus(state) {
               ['Positions reconciled: ' + at(a.lastPosition), extrasLine(a.extras)].filter(Boolean).join(' · ')],
             labels: {'pair-extension': paired ? 'Create replacement pairing code' : 'Pair Chrome extension', 'capture-extension': opening ? 'Opening Chrome…' : reconcile.label || 'Reconcile positions'},
             hide: {'open-account-chrome': !a.suggestedProfile, 'revoke-extension': !paired, ...(a.pairingPending ? {} : {code: true})},
-            disabled: {'capture-extension': !paired || reconcile.phase === 'busy' || opening},
+            disabled: {'capture-extension': !paired || reconcile.phase === 'busy' || opening, 'capture-dividends': !paired || reconcile.phase === 'busy' || opening},
             results: {'capture-extension': opening ? {text: 'Starting collection in the paired Chrome profile…', busy: true} : result(reconcile)}};
         }),
       },
@@ -213,7 +214,7 @@ const SUCCESS = {pin: 'PIN saved encrypted.', 'revoke-extension': 'Pairing revok
   frequency: 'Collection settings saved.', 'save-bm': 'BM settings saved.', confirm: 'Account confirmed.', cancel: 'Cancelled.'};
 const SERVICE = {initialize: 'initialize', pin: 'savePin', 'add-account': 'addAccount', folder: 'saveRoot', confirm: 'confirm', cancel: 'cancel', start: 'startSchedule', pause: 'pause',
   fetch: 'fetchNow', 'reconcile-all': 'reconcileAll', frequency: 'saveFrequency', 'open-account-chrome': 'openAccountChrome', 'pair-extension': 'pairExtension',
-  'revoke-extension': 'revokeExtension', 'capture-extension': 'requestExtensionCapture', 'save-bm': 'saveBm', 'capture-bm': 'captureBm'};
+  'revoke-extension': 'revokeExtension', 'capture-extension': 'requestExtensionCapture', 'capture-dividends': 'captureDividends', 'save-bm': 'saveBm', 'capture-bm': 'captureBm'};
 
 // One button: the page's input (fields of the section or card, plus `item` for a card) to the service.
 export async function pageAction(service, id, input) {
@@ -227,6 +228,6 @@ export async function pageAction(service, id, input) {
   const answer = await service[method](args);
   if (answer?.code) return {message: 'Pairing code ready. Valid until ' + stamp(answer.expiresAt) + '.', values: {code: answer.code}};
   if (id === 'capture-extension') return {message: 'Reconciliation requested. Chrome opens automatically.'};
-  if (id === 'fetch' || id === 'reconcile-all' || id === 'capture-bm') return {message: 'Collection started. Progress appears here and in Recent syncs.'};
+  if (id === 'fetch' || id === 'reconcile-all' || id === 'capture-bm' || id === 'capture-dividends') return {message: 'Collection started. Progress appears here and in Recent syncs.'};
   return {message: SUCCESS[id] || 'Updated.'};
 }

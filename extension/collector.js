@@ -33,13 +33,18 @@ export async function collectCycle(chromeApi,api,manual=false,options={}){
  const runExtras=async()=>{const extras={};
   if(Array.isArray(plan.smallcases)&&plan.smallcases.length){extras.smallcases=[];for(const id of plan.smallcases)extras.smallcases.push(await captureSmallcase(chromeApi,id,options).catch(()=>({id,error:'SMALLCASE_FAILED'})));}
   if(plan.pnl||pnlNow)extras.pnl=await capturePnl(chromeApi,options).catch(()=>({error:'PNL_FAILED'}));
-  if(plan.dividends)extras.dividends=await captureDividends(chromeApi,options).catch(()=>({error:'DIVIDENDS_FAILED'}));return extras;};
+  if(plan.dividends){
+   // The PIN is offered only after a good holdings read, and only if the collector says it allows it.
+   const unlock=holdingsRead&&plan.dividendPin?async()=>(await api('unlock',{requestId:plan.requestId,purpose:'dividends'})).pin:null;
+   extras.dividends=await captureDividends(chromeApi,{...options,unlock,keepFailedTab:plan.keepFailedTab===true}).catch(error=>({error:/^[A-Z_]+$/.test(error.message||'')?error.message:'DIVIDENDS_FAILED'}));
+  }
+  return extras;};
  // Downloaded files are deleted once the collector says it has read them.
  const discard=async(response)=>{if(extras?.pnl?.downloadId!==undefined&&response?.pnlRead)await discardDownload(chromeApi,extras.pnl.downloadId);if(extras?.dividends?.downloadId!==undefined&&response?.dividendsRead)await discardDownload(chromeApi,extras.dividends.downloadId);};
- let pnlNow=false;
+ let pnlNow=false,holdingsRead=false;
  let extras=null;
  try{
-  const capture=await captureHoldings(chromeApi,api,plan,options);
+  const capture=await captureHoldings(chromeApi,api,plan,options);holdingsRead=true;
   // A buy or sell since the last capture: refresh P&L lots now (see pnlIfChanged in the collector).
   pnlNow=!plan.pnl&&quantitiesChanged(plan.pnlIfChanged,capture.rows);extras=await runExtras();
   const result=await api('result',{...capture,extras,requestId:plan.requestId});

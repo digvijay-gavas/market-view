@@ -48,7 +48,7 @@ export function plannedExtras(config,account,ext,now,manual){
  const pnl=Boolean(forced.pnl)||c.pnlEnabled&&(age(status.pnl?.attemptedAt)>(manual?DAY/2:status.pnl?.error?DAY/4:c.pnlEveryDays*DAY))||c.pnlEnabled&&pnlCatchUpDue(status,now);
  // Dividend report: weekly (credits arrive a few times a year; a week's delay costs nothing).
  const dividends=Boolean(forced.dividends)||c.dividendsEnabled&&age(status.dividends?.attemptedAt)>(manual?DAY/2:status.dividends?.error?DAY/4:c.dividendsEveryDays*DAY);
- return {smallcases,pnl,dividends};
+ return {smallcases,pnl,dividends,...(forced.dividends?{keepFailedTab:true}:{})};
 }
 // The download is accepted only if it looks exactly like Groww's export and is brand new.
 export async function readPnlDownload(path,now,{read=readFile,info=stat}={}){

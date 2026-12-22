@@ -32,6 +32,9 @@ test('PIN is returned only for an authenticated live capture and is guarded befo
  const f=fixture(),p=await f.pair();await assert.rejects(f.bridge.call('unlock',{...p.body,requestId:'wrong'},extensionId,p.token),/CAPTURE_REQUEST_EXPIRED/);const plan=await f.bridge.call('poll',{...p.body,manual:true},extensionId,p.token);
  assert.equal(Object.hasOwn(plan,'pin'),false);const result=await f.bridge.call('unlock',{...p.body,requestId:plan.requestId},extensionId,p.token);assert.equal(result.pin,'1234');assert.equal(f.vault.data.accounts.swati.pinAttemptPending,true);
  await assert.rejects(f.bridge.call('unlock',{...p.body,requestId:plan.requestId},extensionId,p.token),/PIN_CHECK_REQUIRED/);
+ // The dividend reports page may ask once more in the same capture, and only once.
+ assert.equal(plan.dividendPin,true);const again={...p.body,requestId:plan.requestId,purpose:'dividends'};
+ assert.equal((await f.bridge.call('unlock',again,extensionId,p.token)).pin,'1234');await assert.rejects(f.bridge.call('unlock',again,extensionId,p.token),/PIN_CHECK_REQUIRED/);
 });
 test('capture rejects replay, partial empty data, duplicate holdings and implausible timestamps',async()=>{
  const f=fixture(),p=await f.pair(),plan=await f.bridge.call('poll',{...p.body,manual:true},extensionId,p.token),base={...p.body,requestId:plan.requestId,capturedAt:at};
