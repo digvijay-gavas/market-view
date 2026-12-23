@@ -6,10 +6,10 @@ const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' != '+b);
 test('every line starts at the portfolio value on the first charted day',()=>{
  const points=[{date:'2026-10-05',value:0.9},{date:'2026-10-07',value:1.1}];
  const closes={closes:[['2026-10-05',100],['2026-10-07',110]]};
- const lines=comparisons({benchmark:closes,gold:closes},points);
- assert.deepEqual(lines.map(l=>l.id),['nifty','gold','repo','estate']);
+ const lines=comparisons({benchmark:closes,sp500:closes,gold:closes},points);
+ assert.deepEqual(lines.map(l=>l.id),['nifty','sp500','gold','repo','estate']);
  for(const l of lines)near(l.points[0].value,0.9);
- near(lines[0].points[1].value,0.99);
+ near(lines[0].points[1].value,0.99);near(lines[1].points[1].value,0.99);
  assert.deepEqual(comparisons({},points).map(l=>l.id),['repo','estate'],'no prices yet: those lines are absent');
 });
 test('repo rate compounds daily at the rate in force that day',()=>{
@@ -32,4 +32,8 @@ test('after the published period the line continues as a marked estimate',()=>{
  assert.deepEqual(s.map(p=>p.estimate),[false,true]);
  near(s[0].value,2);near(s[1].value,2*1.055);
  assert.deepEqual(realEstateSeries(placeSource('All India'),['2026-01-01'],1),[],'nothing published that early: no line');
+});
+test('US closes are converted at the latest exchange rate on or before the day',async()=>{
+ const {inRupees}=await import('../automation/history.mjs');
+ assert.deepEqual(inRupees([['2026-10-01',10],['2026-10-05',20]],[['2026-10-02',80]]),[['2026-10-05',1600]],'no rate yet: no value');
 });

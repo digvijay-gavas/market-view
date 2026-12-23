@@ -63,6 +63,7 @@ export function comparisons(doc,points,place='All India'){
  const dates=points.map(p=>p.date),start=points[0].value,src=placeSource(place,doc?.realEstate);
  return [
   {id:'nifty',label:'Nifty 50',points:closeSeries(doc?.benchmark,dates,start)},
+  {id:'sp500',label:'S&P 500 (₹)',points:closeSeries(doc?.sp500,dates,start)},
   {id:'gold',label:'Gold',points:closeSeries(doc?.gold,dates,start)},
   {id:'repo',label:'Repo rate',points:repoSeries(dates,start)},
   {id:'estate',label:'Real estate',source:src?.source||null,points:realEstateSeries(src,dates,start)}

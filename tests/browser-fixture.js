@@ -71,7 +71,7 @@ if(window.location?.search?.includes('overview=1')){
  const line=(from,step)=>dates.map((d,i)=>[d,from+i*step+(i%7)*step*2]);
  children['synthetic-root'].push({...folder('mv-data','market-view-data'),parents:['synthetic-root']});
  children['mv-data']=[file('history-copy','_market-view-history.json'),...(children['mv-data']||[])];
- docs['history-copy']={version:1,benchmark:{closes:line(100,0.1)},gold:{closes:line(50,0.12)},realEstate:{Ratnagiri:[['2026-09-01',4000]]},
+ docs['history-copy']={version:1,benchmark:{closes:line(100,0.1)},gold:{closes:line(50,0.12)},sp500:{closes:line(400,0.7)},realEstate:{Ratnagiri:[['2026-09-01',4000]]},
   points:dates.map((date,i)=>({date,accounts:{example_one:{invested:2000,value:1800+i*6+(i%5)*25},example_two:{invested:500,value:450+i}}}))};
 }
 let appCacheFile=null,appCacheData=null;

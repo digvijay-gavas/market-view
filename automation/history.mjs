@@ -10,6 +10,12 @@ export const HISTORY_FILE='_market-view-history.json';
 export const BENCHMARK={name:'Nifty 50',ticker:'^NSEI'};
 // A gold ETF in rupees, for the comparison line (ARC-0006).
 export const GOLD={name:'Gold (GOLDBEES)',ticker:'GOLDBEES.NS'};
+export const SP500={name:'S&P 500 in rupees',ticker:'^GSPC'},USD_INR='INR=X';
+// Each dollar close in rupees, at the latest exchange rate on or before that day.
+export function inRupees(usd,rates){
+ const list=[...rates].sort((a,b)=>a[0].localeCompare(b[0]));let i=0,rate=null;
+ return [...usd].sort((a,b)=>a[0].localeCompare(b[0])).flatMap(([d,v])=>{while(i<list.length&&list[i][0]<=d)rate=list[i++][1];return rate?[[d,Math.round(v*rate*100)/100]]:[];});
+}
 // The family's real estate rates (ARC-0006); null when there is no file or it cannot be read.
 export async function familyRates(publisher){
  const file=(await publisher.children([publisher.rootId])).filter(f=>f.name===RATES_SOURCE).sort((a,b)=>String(b.modifiedTime).localeCompare(String(a.modifiedTime)))[0];
@@ -110,7 +116,8 @@ export async function compileHistory(publisher,{instruments={},fetcher=fetch,del
  // Nifty 50 and gold closes for the overview chart's comparison lines (the viewer rebases them).
  const series=async m=>{try{const c=await yahooCloses({ticker:m.ticker},{from,fetcher});return {...m,closes:[...c].sort((a,b)=>a[0].localeCompare(b[0]))};}catch{return null;}};
  const benchmark=await series(BENCHMARK),gold=await series(GOLD),realEstate=await familyRates(publisher);
- const doc={...history,benchmark,gold,realEstate,generatedAt:now.toISOString(),from,captures:captures.length,stocks:slugs.length,unpriced:missing};
+ const usd=await series(SP500),fx=await series({ticker:USD_INR}),sp500=usd&&fx?{...SP500,closes:inRupees(usd.closes,fx.closes)}:null;
+ const doc={...history,benchmark,sp500,gold,realEstate,generatedAt:now.toISOString(),from,captures:captures.length,stocks:slugs.length,unpriced:missing};
  await store.jsonFile(HISTORY_FILE,store.rootId,doc);
  await store.jsonFile(TRENDS_FILE,store.rootId,buildTrends(closes,held,symbols,now));
  return {points:history.points.length,captures:captures.length,stocks:slugs.length,unpriced:missing.length,instruments:symbols};

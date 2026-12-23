@@ -330,7 +330,7 @@ function renderHistory(){
  const legend=$('history-legend');legend.replaceChildren();
  if(lines.length){
   const own=text('span');own.append(text('i','','race-key h-key-line'),'Value ÷ invested');legend.append(own);
-  for(const l of lines){const b=text('button','');b.type='button';b.dataset.line=l.id;b.setAttribute('aria-pressed',String(!hiddenLines.has(l.id)));b.append(text('i','','race-key h-key-'+l.id),l.label);legend.append(b);}
+  for(const l of lines){const label=text('label',''),tick=document.createElement('input');tick.type='checkbox';tick.dataset.line=l.id;tick.checked=!hiddenLines.has(l.id);label.append(tick,text('i','','race-key h-key-'+l.id),l.label);legend.append(label);}
   if(shown.some(l=>l.id==='estate')){
    const pick=document.createElement('select');pick.id='history-place';pick.setAttribute('aria-label','Real estate place');
    for(const name of places(history.realEstate))pick.add(new Option(name,name,false,name===historyPlace));legend.append(pick);
@@ -356,12 +356,16 @@ function renderHistory(){
  };
  svg.addEventListener('pointermove',move);svg.addEventListener('pointerdown',move);svg.addEventListener('pointerleave',()=>{tip.hidden=true;for(const e of [cross,dot])e.setAttribute('visibility','hidden');});
  box.replaceChildren(svg,tip);
- $('history-note').textContent=historyMetric==='xirr'?'XIRR per day uses purchase lots bought by that day; holdings sold since have no lots and drop out.':"1.00× = break-even; below 1 is a loss, above 1 a gain. Each day values each account's latest capture at that day's closing price."+(lines.length?" Every comparison starts at your value on the range's first day; tap a name to hide it.":'')+(shown.some(l=>l.id==='estate')?' Real estate: '+historyPlace+', '+shown.find(l=>l.id==='estate').source+'; dashed is an estimate.':'');
+ $('history-note').textContent=historyMetric==='xirr'?'XIRR per day uses purchase lots bought by that day; holdings sold since have no lots and drop out.':"1.00× = break-even; below 1 is a loss, above 1 a gain. Each day values each account's latest capture at that day's closing price."+(lines.length?" Every comparison starts at your value on the range's first day; tick or untick a name to show or hide it.":'')+(shown.some(l=>l.id==='estate')?' Real estate: '+historyPlace+', '+shown.find(l=>l.id==='estate').source+'; dashed is an estimate.':'');
 }
 // The chart fills its box (the overview fits the screen), so redraw when the box changes size.
 let historySize='';new ResizeObserver(()=>{const b=$('history-chart'),k=Math.round(b.clientWidth/24)+'x'+Math.round(b.clientHeight/24);if(history&&k!==historySize){historySize=k;renderHistory();}}).observe($('history-chart'));
-$('history-legend').addEventListener('click',event=>{const b=event.target.closest('[data-line]');if(!b)return;used('range');const id=b.dataset.line;if(!hiddenLines.delete(id))hiddenLines.add(id);renderHistory();});
-$('history-legend').addEventListener('change',event=>{if(event.target.id!=='history-place')return;historyPlace=event.target.value;renderHistory();});
+$('history-legend').addEventListener('change',event=>{
+ const {id,value,checked,dataset}=event.target;
+ if(dataset.line){used('range');if(checked)hiddenLines.delete(dataset.line);else hiddenLines.add(dataset.line);}else if(id==='history-place')historyPlace=value;else return;
+ renderHistory();
+ if(dataset.line)$('history-legend').querySelector('[data-line="'+dataset.line+'"]')?.focus();
+});
 $('history-range').addEventListener('click',event=>{const b=event.target.closest('[data-range]');if(!b)return;used('range');historyRange=b.dataset.range;renderHistory();});
 $('history-metric').addEventListener('click',event=>{const b=event.target.closest('[data-metric]');if(!b)return;used('metric');historyMetric=b.dataset.metric;renderHistory();});
 function selectedSnapshots(){return store.snapshots.filter(s=>selectedAccounts===null||selectedAccounts.includes(s.partition));}
