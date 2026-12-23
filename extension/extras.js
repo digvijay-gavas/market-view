@@ -74,6 +74,15 @@ export function probeReports(){
  return {ready,download:/\bDownload\b/.test(text),pin,challenge,rejected:/incorrect pin|invalid pin|wrong pin/i.test(text),signedOut:/\bLog ?in\b|\bSign ?up\b/i.test(text)&&!ready};
 }
 
+// What a failed reports page looked like: its path, fixed yes/no words and counts. Never page text.
+export function describeReports(){
+ const text=document.body?.innerText||'',has=re=>re.test(text),count=s=>[...document.querySelectorAll(s)].filter(e=>e.getClientRects().length).length;
+ const control=re=>[...document.querySelectorAll('a,button,[role="button"]')].some(e=>e.getClientRects().length&&re.test(e.textContent.trim()));
+ return {path:location.pathname,length:text.length,logInText:has(/\bLog ?in\b/i),logInButton:control(/^(log ?in|login\/(sign ?up|register))$/i),signUpText:has(/\bSign ?up\b/i),
+  logOut:has(/\bLog ?out\b/i),reports:has(/\bReports?\b/i),holdingStatement:has(/Holding/i),profitLoss:has(/P&L|Profit/i),dividendWord:has(/Dividend/i),
+  passwordBoxes:count('input[type=password]'),codeBoxes:count('input[autocomplete="one-time-code"]')};
+}
+
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 async function openTab(chromeApi,url,windowId){return chromeApi.tabs.create({url,active:false,...(Number.isInteger(windowId)?{windowId}:{})});}
 async function run(chromeApi,tabId,func,args=[]){const r=await chromeApi.scripting.executeScript({target:{tabId},func,args});return r[0]?.result;}
@@ -138,7 +147,7 @@ export async function captureDividends(chromeApi,{delay=pause,timeoutMs=150000,w
  const show=async()=>{try{const t=await chromeApi.tabs.update(tab.id,{active:true});await chromeApi.windows.update(t.windowId,{state:'normal',focused:true});}catch{}};
  await show();
  // A run asked for by hand leaves the failed page open, to be looked at.
- const failed=async error=>{if(keepFailedTab){keep=true;await show();}return {error};};
+ const failed=async error=>{const seen=await run(chromeApi,tab.id,describeReports).catch(()=>null)||{unreadable:true};if(keepFailedTab){keep=true;await show();}return {error,seen};};
  try{
   const deadline=now()+timeoutMs;let opened=0,clickedAt=0,downloadId=null,enteredAt=0,signedOutAt=0;
   listener=item=>{if(clickedAt&&downloadId===null)downloadId=item.id;};chromeApi.downloads.onCreated.addListener(listener);
@@ -146,21 +155,21 @@ export async function captureDividends(chromeApi,{delay=pause,timeoutMs=150000,w
    await delay(1500);
    if(downloadId!==null){
     const [item]=await chromeApi.downloads.search({id:downloadId});
-    if(item?.state==='complete')return /Dividend[^\\/]*\.pdf$/i.test(item.filename||'')?{path:item.filename,downloadId}:failed('DIVIDENDS_UNEXPECTED_FILE');
-    if(item?.state==='interrupted')return failed('DIVIDENDS_DOWNLOAD_FAILED');continue;
+    if(item?.state==='complete')return /Dividend[^\\/]*\.pdf$/i.test(item.filename||'')?{path:item.filename,downloadId}:await failed('DIVIDENDS_UNEXPECTED_FILE');
+    if(item?.state==='interrupted')return await failed('DIVIDENDS_DOWNLOAD_FAILED');continue;
    }
-   if(clickedAt){if(now()-clickedAt>30000)return failed('DIVIDENDS_DOWNLOAD_NOT_STARTED');continue;}
+   if(clickedAt){if(now()-clickedAt>30000)return await failed('DIVIDENDS_DOWNLOAD_NOT_STARTED');continue;}
    if(!await loaded(chromeApi,tab.id,'https://groww.in/'))continue;
    const p=await run(chromeApi,tab.id,probeReports);
-   if(enteredAt&&p.rejected)return failed('PIN_REJECTED');
+   if(enteredAt&&p.rejected)return await failed('PIN_REJECTED');
    if(p.pin){
-    if(enteredAt){if(now()-enteredAt>10000)return failed('PIN_REJECTED');continue;}
-    if(!unlock)return failed('PIN_REQUIRED');
-    let pin=await unlock();try{const result=await run(chromeApi,tab.id,fillPinInPage,[pin]);if(result?.error)return failed(result.error);}finally{pin=null;}
+    if(enteredAt){if(now()-enteredAt>10000)return await failed('PIN_REJECTED');continue;}
+    if(!unlock)return await failed('PIN_REQUIRED');
+    let pin=await unlock();try{const result=await run(chromeApi,tab.id,fillPinInPage,[pin]);if(result?.error)return await failed(result.error);}finally{pin=null;}
     enteredAt=now();opened=0;continue;
    }
    // A page still loading can show "Log in" before its content: only a lasting one means signed out.
-   if(p.signedOut||p.challenge){signedOutAt||=now();if(now()-signedOutAt>6000)return failed(p.challenge?'DIVIDENDS_VERIFICATION':'AUTH_REQUIRED');continue;}
+   if(p.signedOut||p.challenge){signedOutAt||=now();if(now()-signedOutAt>6000)return await failed(p.challenge?'DIVIDENDS_VERIFICATION':'AUTH_REQUIRED');continue;}
    signedOutAt=0;
    if(!p.ready)continue;
    // Open the dividend panel once, then wait for its Download button.
@@ -168,7 +177,7 @@ export async function captureDividends(chromeApi,{delay=pause,timeoutMs=150000,w
    if(now()-opened<3000||!p.download)continue;
    if(await run(chromeApi,tab.id,clickText,['Download']))clickedAt=now();
   }
-  return failed('DIVIDENDS_TIMEOUT');
+  return await failed('DIVIDENDS_TIMEOUT');
  }finally{if(listener)chromeApi.downloads.onCreated.removeListener(listener);if(!keep)await chromeApi.tabs.remove(tab.id).catch(()=>{});}
 }
 // After the collector has read the workbook: delete it from disk and from Chrome's download list.

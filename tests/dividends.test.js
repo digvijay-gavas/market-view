@@ -125,8 +125,8 @@ test('reports page: a PIN that stays refused is typed once and reported as rejec
   const r=await reports(states,{unlock:async()=>'1234'});assert.equal(r.filled,1);assert.equal(r.result.error,'PIN_REJECTED');}
 });
 test('reports page: no PIN is typed when the collector does not allow it or for another sign-in step',async()=>{
- assert.deepEqual(await reports([{pin:true}]),{result:{error:'PIN_REQUIRED'},filled:0});
- assert.deepEqual(await reports([{challenge:true}],{unlock:async()=>'1234'}),{result:{error:'DIVIDENDS_VERIFICATION'},filled:0});
+ assert.deepEqual(await reports([{pin:true}]),{result:{error:'PIN_REQUIRED',seen:{unreadable:true}},filled:0});
+ assert.deepEqual(await reports([{challenge:true}],{unlock:async()=>'1234'}),{result:{error:'DIVIDENDS_VERIFICATION',seen:{unreadable:true}},filled:0});
 });
 test('reports page: "Log in" while loading is not signed out; a lasting one is',async()=>{
  assert.equal((await reports([{signedOut:true},{signedOut:true},READY])).result.downloadId,7);
@@ -142,4 +142,10 @@ test('a dividend download asked for by hand leaves the failed page open',async()
   const r=await captureDividends(chromeApi,{delay:async ms=>{clock+=ms;},now:()=>clock+1,keepFailedTab});
   assert.equal(r.error,'AUTH_REQUIRED');assert.deepEqual([removed,shown],keepFailedTab?[0,2]:[1,1]);
  }
+});
+test('a failed reports page is recorded as flags and counts only',async()=>{
+ const {acceptExtras}=await import('../automation/extras.mjs'),ext={};
+ const seen={path:'/user/profile/report',logInText:true,logOut:false,length:900,passwordBoxes:0,text:'private',reports:'yes'};
+ await acceptExtras(ext,{dividends:{error:'AUTH_REQUIRED',seen}},{dividends:true},new Date());
+ assert.deepEqual(ext.extrasStatus.dividends.seen,{path:'/user/profile/report',logInText:true,logOut:false,length:900,passwordBoxes:0});
 });

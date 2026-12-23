@@ -57,6 +57,14 @@ export async function readPnlDownload(path,now,{read=readFile,info=stat}={}){
  const s=await info(path);if(!s.isFile()||s.size>20*1024*1024||+now-s.mtimeMs>15*60000)throw new Error('PNL_UNEXPECTED_FILE');
  return read(path);
 }
+// What a failed reports page looked like: only the listed flags, counts and a plain path are kept.
+function pageSeen(input){
+ if(!input||typeof input!=='object')return null;const out={};
+ if(typeof input.path==='string'&&/^\/[a-z\/_-]{0,80}$/i.test(input.path))out.path=input.path;
+ for(const k of ['unreadable','logInText','logInButton','signUpText','logOut','reports','holdingStatement','profitLoss','dividendWord'])if(typeof input[k]==='boolean')out[k]=input[k];
+ for(const k of ['length','passwordBoxes','codeBoxes'])if(Number.isInteger(input[k])&&input[k]>=0&&input[k]<1e7)out[k]=input[k];
+ return out;
+}
 // Same rule for the dividend PDF; pdftotext reads it from disk, so the checked path is returned.
 export async function readDividendDownload(path,now,{info=stat}={}){
  const p=typeof path==='string'&&/^[A-Za-z]:[\\/]/.test(path)?win32:posix;
@@ -88,7 +96,8 @@ export async function acceptExtras(ext,extras,planned,now,deps={}){
   out.pnl=status.pnl;
  }
  if(asked.dividends&&extras?.dividends){
-  status.dividends={...status.dividends,attemptedAt:at};
+  status.dividends={...status.dividends,attemptedAt:at};delete status.dividends.seen;
+  const seen=pageSeen(extras.dividends.seen);if(extras.dividends.error&&seen)status.dividends.seen=seen;
   try{
    if(extras.dividends.error)throw new Error(/^[A-Z_]+$/.test(extras.dividends.error)?extras.dividends.error:'DIVIDENDS_FAILED');
    const path=await readDividendDownload(extras.dividends.path,now,deps);
