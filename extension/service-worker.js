@@ -1,6 +1,7 @@
 import {collectCycle} from './collector.js';
 import {closeOwnedWindow} from './owned-window.js';
 import {scriptLoop} from './script-runner.js';
+import {BUILD} from './build.js';
 const owned=new Set();
 async function runOwned(tab,ticket){if(owned.has(ticket))return {state:'busy'};owned.add(ticket);try{const tabs=await chrome.tabs.query({windowId:tab.windowId});if(tabs.length===1&&tabs[0].id===tab.id)await chrome.windows.update(tab.windowId,{state:'minimized'});return await collect(true,{windowId:tab.windowId,runnerTicket:ticket});}finally{owned.delete(ticket);await closeOwnedWindow(chrome,tab).catch(()=>{});}}
 let busy=false,updateReady=false,jobRunning=false;
@@ -11,7 +12,7 @@ function maybeReload(){if(updateReady&&!busy&&!jobRunning)chrome.runtime.reload(
 async function settings(){const data=await chrome.storage.local.get(['pairing','clientId','bridgePort']);if(!data.clientId){data.clientId=crypto.randomUUID();await chrome.storage.local.set({clientId:data.clientId});}return data;}
 async function api(action,body={}){
  const data=await settings(),port=Number.isInteger(data.bridgePort)&&data.bridgePort>0&&data.bridgePort<65536?data.bridgePort:5186;
- const response=await fetch('http://127.0.0.1:'+port+'/bridge/'+action,{method:'POST',headers:{'Content-Type':'application/json','X-Market-Extension':chrome.runtime.id,...(data.pairing?{Authorization:'Bearer '+data.pairing.token}:{})},body:JSON.stringify({clientId:data.clientId,version:chrome.runtime.getManifest().version,...(data.pairing?{account:data.pairing.account}:{}),...body}),credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(20000)});
+ const response=await fetch('http://127.0.0.1:'+port+'/bridge/'+action,{method:'POST',headers:{'Content-Type':'application/json','X-Market-Extension':chrome.runtime.id,...(data.pairing?{Authorization:'Bearer '+data.pairing.token}:{})},body:JSON.stringify({clientId:data.clientId,version:chrome.runtime.getManifest().version,build:BUILD,...(data.pairing?{account:data.pairing.account}:{}),...body}),credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(20000)});
  const result=await response.json();if(typeof result.latestExtension==='string'&&newer(result.latestExtension,chrome.runtime.getManifest().version))updateReady=true;if(!response.ok)throw new Error(result.error||'LOCAL_COLLECTOR_UNAVAILABLE');return result;
 }
 async function collect(manual=false,options={}){

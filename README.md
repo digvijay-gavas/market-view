@@ -202,7 +202,10 @@ shows the last eight of twelve saved attempts, including account failures.
 
 After updating an existing unpacked installation, reload **Market Family
 Collector** once in `chrome://extensions` in each paired profile. Login and pairing
-remain saved. The local runner has no credentials; authenticated account-specific
+remain saved. The extension normally reloads itself after an update, but Chrome can
+keep running a cached older script while showing the new version: the account on the
+admin board then asks you to reload it.
+The local runner has no credentials; authenticated account-specific
 tokens are still required. PINs, session data and runtime history remain outside
 Git under the private collector home. Collection does not submit buy/sell orders.
 

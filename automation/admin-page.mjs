@@ -169,8 +169,8 @@ export function pageStatus(state) {
           const paired = a.extensionPaired, reconcile = reconciliationFeedback(a, connected, describe);
           const opening = job?.type === 'fetch' && job.account === a.id && job.phase === 'running' && !['queued', 'running', 'captured'].includes(a.reconciliation?.phase);
           return {key: a.id, title: a.id,
-            badge: paired ? {text: 'Extension paired', tone: 'ready'} : {text: 'Not paired'},
-            text: [(paired ? 'Extension ' + (a.extensionVersion || 'older than 1.3.1') + '. ' : '') + (a.pinSaved ? 'PIN saved encrypted. ' : 'PIN not saved yet. ')
+            badge: !paired ? {text: 'Not paired'} : a.extensionStale ? {text: 'Reload extension'} : {text: 'Extension paired', tone: 'ready'},
+            text: [(paired ? 'Extension ' + (a.extensionVersion || 'older than 1.3.1') + '. ' + (a.extensionStale ? 'Chrome is still running an older copy of it: open chrome://extensions in this profile and click reload. ' : '') : '') + (a.pinSaved ? 'PIN saved encrypted. ' : 'PIN not saved yet. ')
               + (a.extensionError ? describe(a.extensionError) + holdingsDetail(a.extensionErrorDetail) : a.extensionCapturedAt ? 'Captured ' + stamp(a.extensionCapturedAt) : 'No extension capture yet.'),
               ['Positions reconciled: ' + at(a.lastPosition), extrasLine(a.extras)].filter(Boolean).join(' · ')],
             labels: {'pair-extension': paired ? 'Create replacement pairing code' : 'Pair Chrome extension', 'capture-extension': opening ? 'Opening Chrome…' : reconcile.label || 'Reconcile positions'},

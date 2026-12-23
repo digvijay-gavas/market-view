@@ -63,6 +63,8 @@ export class ExtensionBridge{
    if(action==='poll'){
     // Which extension build this profile runs, so the admin board can show a stale copy.
     if(typeof input.version==='string'&&/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(input.version))ext.extensionVersion=input.version;
+    // The version built into the running script; copies before 1.5.8 send none.
+    if(typeof input.build==='string'&&/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(input.build))ext.extensionBuild=input.build;else delete ext.extensionBuild;
     if(!ext.confirmed)return {action:'confirm',account:input.account};
     if((input.runnerTicket&&!same(ext.runnerTicket,input.runnerTicket))||(ext.runnerTicket&&(!same(ext.runnerTicket,input.runnerTicket)||captureOperation(ext,now)?.phase==='failed')))return {action:'idle',reason:'MANAGED_RUN_PENDING',account:input.account};
     if(['queued','running'].includes(ext.operation?.phase)&&captureOperation(ext,now)?.phase==='failed'){ext.operation=captureOperation(ext,now);ext.manualRequestedAt=null;ext.request=null;}
