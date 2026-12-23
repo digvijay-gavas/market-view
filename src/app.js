@@ -3,7 +3,8 @@ import {DriveDashboardCache,READ_SCOPE,CACHE_SCOPE,makeDriveCache,cacheAge,reuse
 import {oauthConfig,PRICE_PROXY_URL} from './config.js';
 import {LivePrices,LIVE_MODES,applyQuotes,holdingItems} from './live-prices.js';
 import {PriceLog} from './price-log.js';
-import {HISTORY_FILE,validHistory,historySeries,chartGeometry,RANGES,rangeStart,availableRanges,benchmarkSeries} from './history.js';
+import {HISTORY_FILE,validHistory,historySeries,chartGeometry,RANGES,rangeStart,availableRanges} from './history.js';
+import {comparisons,places} from './compare.js';
 import {TRENDS_FILE,validTrends,dmaGap,trendGeometry,holdingBar,bmTargetShare} from './trends.js';
 import {raceScale,raceProgress,shortAgo,accountColors,donutSlices,ACCOUNT_COLORS,OTHER_COLOR} from './charts.js';
 import {decryptClientId,rememberUnlock,restoreUnlock,touchUnlock,forgetUnlock} from './pin.js';
@@ -288,7 +289,8 @@ function bar(container,name,value,share,colour='') {
 const calculations=new WeakMap();
 function current(){const liveSnaps=liveSnapshots(),owner=liveSnaps||store;let accounts=calculations.get(owner);if(!accounts){accounts=new Map();calculations.set(owner,accounts);}const key=JSON.stringify(selectedAccounts);if(!accounts.has(key))accounts.set(key,buildPortfolio(liveSnaps||store.snapshots,store.dividends,selectedAccounts??'',store.reports||[],store.smallcases||[]));return accounts.get(key);}
 // Overview history (written daily by the collector). Loaded once per folder, after the dashboard.
-let history=null,historyRoot=null,historyMetric='multiple',historyRange='All',trends=null;
+let history=null,historyRoot=null,historyMetric='multiple',historyRange='All',trends=null,historyPlace='All India';
+const hiddenLines=new Set();
 async function loadHistory(force=false){
  const rootId=store?.root?.id;if(!rootId||!cloudCache||(!force&&historyRoot===rootId))return;historyRoot=rootId;
  try{
@@ -318,38 +320,48 @@ function renderHistory(){
  $('history-title').textContent=isX?'XIRR over time':'Current value ÷ invested';
  if(!history){box.replaceChildren();$('history-sub').textContent='';$('history-note').textContent=historyRoot?'No history yet. The collector builds it after each daily capture.':'Loading history…';return;}
  const all=historySeries(history,selectedAccounts,historyMetric),ranges=availableRanges(all.points);if(!ranges.includes(historyRange))historyRange='All';
- // The chosen range sets the start; Nifty 50 is rebased to 1.00× on that first charted day.
+ // The chosen range sets the start; every comparison starts at the portfolio's value that day (ARC-0006).
  const start=rangeStart(all.points,RANGES.find(([k])=>k===historyRange)?.[1]),s={...all,points:all.points.filter(p=>p.date>=start)};
  const range=$('history-range');range.replaceChildren(...ranges.map(k=>{const b=text('button',k);b.type='button';b.setAttribute('role','radio');b.dataset.range=k;b.setAttribute('aria-checked',String(k===historyRange));return b;}));range.hidden=ranges.length<2;
- const bench=isX?[]:benchmarkSeries(history,s.points.map(p=>p.date)),benchLast=bench.at(-1);
- const w=Math.max(280,Math.round(box.clientWidth||640)),g=chartGeometry(s.points,{base:isX?0:1,width:w,height:Math.max(150,Math.round(box.clientHeight||Math.min(220,w*0.42))),others:bench.length?[bench]:[]});
+ const lines=isX?[]:comparisons(history,s.points,historyPlace),shown=lines.filter(l=>!hiddenLines.has(l.id));
+ // A line's published part and its estimate are separate paths; they share the joining point.
+ const parts=shown.flatMap(l=>{const first=l.points.findIndex(p=>p.estimate);return first<0?[{id:l.id,points:l.points}]:[{id:l.id,points:l.points.slice(0,first)},{id:l.id,estimate:true,points:l.points.slice(Math.max(0,first-1))}];});
+ const w=Math.max(280,Math.round(box.clientWidth||640)),g=chartGeometry(s.points,{base:isX?0:1,width:w,height:Math.max(150,Math.round(box.clientHeight||Math.min(220,w*0.42))),others:parts.map(p=>p.points)});
  const legend=$('history-legend');legend.replaceChildren();
- if(bench.length)for(const [cls,label] of [['h-key-line','Value ÷ invested'],['h-key-bench','Nifty 50 (1.00× on '+day(s.points[0].date)+')']]){const sp=text('span');sp.append(text('i','','race-key '+cls),label);legend.append(sp);}
+ if(lines.length){
+  const own=text('span');own.append(text('i','','race-key h-key-line'),'Value ÷ invested');legend.append(own);
+  for(const l of lines){const b=text('button','');b.type='button';b.dataset.line=l.id;b.setAttribute('aria-pressed',String(!hiddenLines.has(l.id)));b.append(text('i','','race-key h-key-'+l.id),l.label);legend.append(b);}
+  if(shown.some(l=>l.id==='estate')){
+   const pick=document.createElement('select');pick.id='history-place';pick.setAttribute('aria-label','Real estate place');
+   for(const name of places(history.realEstate))pick.add(new Option(name,name,false,name===historyPlace));legend.append(pick);
+  }
+ }
  if(!g){box.replaceChildren();$('history-sub').textContent='';$('history-note').textContent=all.reason||'Not enough history yet.';return;}
  const last=s.points.at(-1);
- $('history-sub').textContent=fmt(last.value)+' on '+day(last.date)+' · since '+day(s.points[0].date)+(numeric(benchLast?.value)?' · Nifty 50 '+signedPct((benchLast.value-1)*100):'');
+ $('history-sub').textContent=fmt(last.value)+' on '+day(last.date)+' · since '+day(s.points[0].date)+shown.map(l=>{const v=l.points.at(-1).value;return numeric(v)?' · '+l.label+' '+fmt(v):'';}).join('');
  const NS='http://www.w3.org/2000/svg',el=(name,attrs,text)=>{const e=document.createElementNS(NS,name);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);if(text!=null)e.textContent=text;return e;};
  const svg=el('svg',{viewBox:`0 0 ${g.width} ${g.height}`,class:'history-svg',role:'img','aria-label':$('history-title').textContent+': '+$('history-sub').textContent});
  for(const t of g.ticks){svg.append(el('line',{x1:g.pad.l,x2:g.width-g.pad.r,y1:t.y,y2:t.y,class:t.base?'h-zero':'h-grid'}),el('text',{x:g.pad.l-6,y:t.y+3,class:'h-axis','text-anchor':'end'},isX?(t.v>0?'+':'')+t.v+'%':t.v.toFixed(2)+'×'));}
  for(const m of g.months)svg.append(el('text',{x:m.x,y:g.height-6,class:'h-axis','text-anchor':'middle'},new Date(m.d+'T00:00:00Z').toLocaleString('en-IN',{month:'short',timeZone:'UTC'})));
- if(g.series[0]?.path)svg.append(el('path',{d:g.series[0].path,class:'h-bench'}));
+ parts.forEach((p,i)=>{if(g.series[i].path)svg.append(el('path',{d:g.series[i].path,class:'h-other h-'+p.id+(p.estimate?' h-estimate':'')}));});
  svg.append(el('path',{d:g.path,class:'h-line'}));
- const cross=el('line',{class:'h-cross',y1:g.pad.t,y2:g.height-g.pad.b,visibility:'hidden'}),dot=el('circle',{r:4,class:'h-dot',visibility:'hidden'}),bdot=el('circle',{r:3.5,class:'h-bdot',visibility:'hidden'});svg.append(cross,bdot,dot);
+ const cross=el('line',{class:'h-cross',y1:g.pad.t,y2:g.height-g.pad.b,visibility:'hidden'}),dot=el('circle',{r:4,class:'h-dot',visibility:'hidden'});svg.append(cross,dot);
  const tip=document.createElement('div');tip.className='history-tip';tip.hidden=true;
  const move=event=>{
   const r=svg.getBoundingClientRect(),x=(event.clientX-r.left)/r.width*g.width;let i=0;for(let k=1;k<g.xy.length;k++)if(Math.abs(g.xy[k][0]-x)<Math.abs(g.xy[i][0]-x))i=k;
   const [px,py]=g.xy[i],p=s.points[i];for(const [k,v] of [['x1',px],['x2',px]])cross.setAttribute(k,v);dot.setAttribute('cx',px);dot.setAttribute('cy',py);cross.setAttribute('visibility','visible');dot.setAttribute('visibility','visible');
-  const b=bench[i],bxy=numeric(b?.value)?g.series[0].xy[bench.slice(0,i+1).filter(x=>numeric(x.value)).length-1]:null;
-  if(bxy){bdot.setAttribute('cx',bxy[0]);bdot.setAttribute('cy',bxy[1]);bdot.setAttribute('visibility','visible');}else bdot.setAttribute('visibility','hidden');
-  tip.hidden=false;tip.textContent=day(p.date)+' · '+fmt(p.value)+(bxy?' · Nifty '+b.value.toFixed(3)+'×':'')+(p.invested?' · '+money(p.current)+' of '+money(p.invested):'')+(p.coverage!=null&&p.coverage<0.95?' · '+Math.round(p.coverage*100)+'% of cost has lots':'');
+  const others=shown.map(l=>{const q=l.points[i];return numeric(q?.value)?' · '+l.label+' '+fmt(q.value)+(q.estimate?' (estimate)':''):'';}).join('');
+  tip.hidden=false;tip.textContent=day(p.date)+' · '+fmt(p.value)+others+(p.invested?' · '+money(p.current)+' of '+money(p.invested):'')+(p.coverage!=null&&p.coverage<0.95?' · '+Math.round(p.coverage*100)+'% of cost has lots':'');
   tip.style.left=Math.min(Math.max(0,px/g.width*r.width-80),r.width-170)+'px';
  };
- svg.addEventListener('pointermove',move);svg.addEventListener('pointerdown',move);svg.addEventListener('pointerleave',()=>{tip.hidden=true;for(const e of [cross,dot,bdot])e.setAttribute('visibility','hidden');});
+ svg.addEventListener('pointermove',move);svg.addEventListener('pointerdown',move);svg.addEventListener('pointerleave',()=>{tip.hidden=true;for(const e of [cross,dot])e.setAttribute('visibility','hidden');});
  box.replaceChildren(svg,tip);
- $('history-note').textContent=historyMetric==='xirr'?'XIRR per day uses purchase lots bought by that day; holdings sold since have no lots and drop out.':"1.00× = break-even; below 1 is a loss, above 1 a gain. Each day values each account's latest capture at that day's closing price."+(bench.length?" Nifty 50 is its closing level ÷ the close on the range's first day; your line is not rebased.":'');
+ $('history-note').textContent=historyMetric==='xirr'?'XIRR per day uses purchase lots bought by that day; holdings sold since have no lots and drop out.':"1.00× = break-even; below 1 is a loss, above 1 a gain. Each day values each account's latest capture at that day's closing price."+(lines.length?" Every comparison starts at your value on the range's first day; tap a name to hide it.":'')+(shown.some(l=>l.id==='estate')?' Real estate: '+historyPlace+', '+shown.find(l=>l.id==='estate').source+'; dashed is an estimate.':'');
 }
 // The chart fills its box (the overview fits the screen), so redraw when the box changes size.
 let historySize='';new ResizeObserver(()=>{const b=$('history-chart'),k=Math.round(b.clientWidth/24)+'x'+Math.round(b.clientHeight/24);if(history&&k!==historySize){historySize=k;renderHistory();}}).observe($('history-chart'));
+$('history-legend').addEventListener('click',event=>{const b=event.target.closest('[data-line]');if(!b)return;used('range');const id=b.dataset.line;if(!hiddenLines.delete(id))hiddenLines.add(id);renderHistory();});
+$('history-legend').addEventListener('change',event=>{if(event.target.id!=='history-place')return;historyPlace=event.target.value;renderHistory();});
 $('history-range').addEventListener('click',event=>{const b=event.target.closest('[data-range]');if(!b)return;used('range');historyRange=b.dataset.range;renderHistory();});
 $('history-metric').addEventListener('click',event=>{const b=event.target.closest('[data-metric]');if(!b)return;used('metric');historyMetric=b.dataset.metric;renderHistory();});
 function selectedSnapshots(){return store.snapshots.filter(s=>selectedAccounts===null||selectedAccounts.includes(s.partition));}

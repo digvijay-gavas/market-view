@@ -3,10 +3,19 @@
 // XIRR from the purchase lots bought by then. Written by the collector to
 // market-view-data/_market-view-history.json; the viewer only reads it.
 import {GROUPS_FILE,GROUPS_SOURCE,parseGroups} from '../src/groups.js';
+import {parseRates,RATES_SOURCE} from '../src/compare.js';
 import {openHoldingsXirr} from '../src/xirr.js';
 import {dmaSeries,TRENDS_FILE,DMA_WINDOW,TREND_KEEP} from '../src/trends.js';
 export const HISTORY_FILE='_market-view-history.json';
 export const BENCHMARK={name:'Nifty 50',ticker:'^NSEI'};
+// A gold ETF in rupees, for the comparison line (ARC-0006).
+export const GOLD={name:'Gold (GOLDBEES)',ticker:'GOLDBEES.NS'};
+// The family's real estate rates (ARC-0006); null when there is no file or it cannot be read.
+export async function familyRates(publisher){
+ const file=(await publisher.children([publisher.rootId])).filter(f=>f.name===RATES_SOURCE).sort((a,b)=>String(b.modifiedTime).localeCompare(String(a.modifiedTime)))[0];
+ if(!file)return null;
+ try{return parseRates(await publisher.readJSON(file));}catch(error){if(error.authExpired)throw error;return null;}
+}
 const num=x=>typeof x==='number'&&Number.isFinite(x);
 export const istDate=iso=>new Date(Date.parse(iso)+330*60000).toISOString().slice(0,10);
 
@@ -98,9 +107,10 @@ export async function compileHistory(publisher,{instruments={},fetcher=fetch,del
   await delay(250);
  }
  const history=buildHistory({captures,closes,reports:loaded.reports||[],to:istDate(now.toISOString())});
- // Nifty 50 closes for the overview chart's comparison line (the viewer rebases them).
- let benchmark=null;try{const c=await yahooCloses({ticker:BENCHMARK.ticker},{from,fetcher});benchmark={...BENCHMARK,closes:[...c].sort((a,b)=>a[0].localeCompare(b[0]))};}catch{}
- const doc={...history,benchmark,generatedAt:now.toISOString(),from,captures:captures.length,stocks:slugs.length,unpriced:missing};
+ // Nifty 50 and gold closes for the overview chart's comparison lines (the viewer rebases them).
+ const series=async m=>{try{const c=await yahooCloses({ticker:m.ticker},{from,fetcher});return {...m,closes:[...c].sort((a,b)=>a[0].localeCompare(b[0]))};}catch{return null;}};
+ const benchmark=await series(BENCHMARK),gold=await series(GOLD),realEstate=await familyRates(publisher);
+ const doc={...history,benchmark,gold,realEstate,generatedAt:now.toISOString(),from,captures:captures.length,stocks:slugs.length,unpriced:missing};
  await store.jsonFile(HISTORY_FILE,store.rootId,doc);
  await store.jsonFile(TRENDS_FILE,store.rootId,buildTrends(closes,held,symbols,now));
  return {points:history.points.length,captures:captures.length,stocks:slugs.length,unpriced:missing.length,instruments:symbols};

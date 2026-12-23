@@ -65,6 +65,15 @@ if(window.location?.search?.includes('groups=1')){
  children['mv-data']=[file('groups-copy','_market-view-groups.json'),...(children['mv-data']||[])];
  docs['groups-copy']={version:1,savedAt:'2026-01-01T10:00:00Z',groups:[{name:'Synthetic compounders',symbols:['ALPHA','ABSENT']},{name:'Small bets',symbols:['BETA']}]};
 }
+// Overview history with comparison closes (overview=1): invented values, starting below 1x.
+if(window.location?.search?.includes('overview=1')){
+ const dates=Array.from({length:60},(_,i)=>new Date(Date.UTC(2026,8,1+i*2)).toISOString().slice(0,10));
+ const line=(from,step)=>dates.map((d,i)=>[d,from+i*step+(i%7)*step*2]);
+ children['synthetic-root'].push({...folder('mv-data','market-view-data'),parents:['synthetic-root']});
+ children['mv-data']=[file('history-copy','_market-view-history.json'),...(children['mv-data']||[])];
+ docs['history-copy']={version:1,benchmark:{closes:line(100,0.1)},gold:{closes:line(50,0.12)},realEstate:{Ratnagiri:[['2026-09-01',4000]]},
+  points:dates.map((date,i)=>({date,accounts:{example_one:{invested:2000,value:1800+i*6+(i%5)*25},example_two:{invested:500,value:450+i}}}))};
+}
 let appCacheFile=null,appCacheData=null;
 if(typeof localStorage!=='undefined'){try{appCacheData=JSON.parse(localStorage.getItem('marketView.syntheticDriveCache'));if(appCacheData)appCacheFile={id:'synthetic-cache',size:'1000',name:localStorage.getItem('marketView.syntheticCacheName'),mimeType:'application/json',parents:['synthetic-root'],capabilities:{canEdit:true}};}catch{}}
 let mediaDownloads=0;
