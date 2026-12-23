@@ -24,3 +24,12 @@ test('malformed or blocked selection storage falls back safely',()=>{
  assert.equal(restoreSelection('a','b',{getItem:()=>'{bad'}),null);
  assert.equal(saveSelection('a','b',['one'],{setItem(){throw new Error('blocked');}}),false);
 });
+
+test('the chart choices are remembered in this browser; bad or missing storage gives the defaults',async()=>{
+ const {restoreChart,saveChart}=await import('../src/preferences.js');
+ const map=new Map(),storage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)},defaults={hidden:[],place:'All India',currency:'inr'};
+ assert.deepEqual(restoreChart(storage),defaults);
+ saveChart({hidden:['gold','sp500','gold'],place:'Pune',currency:'usd'},storage);
+ assert.deepEqual(restoreChart(storage),{hidden:['gold','sp500'],place:'Pune',currency:'usd'});
+ map.set('marketView.chart','not json');assert.deepEqual(restoreChart(storage),defaults);
+});

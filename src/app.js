@@ -15,7 +15,7 @@ import {PortfolioCache,samePortfolio} from './cache.js';
 import {buildPortfolio,numeric} from './model.js';
 import {DriveReader,folderId,mapLimit} from './drive.js';
 import {VisitTracker,UsageLog,summarize,duration,deviceKind,VIEW_NAMES,FEATURE_NAMES} from './usage.js';
-import {restoreClientId,saveClientId,restoreSelection,saveSelection,restoreCore,saveCore} from './preferences.js';
+import {restoreClientId,saveClientId,restoreSelection,saveSelection,restoreCore,saveCore,restoreChart,saveChart} from './preferences.js';
 import {restoreSession,saveSession,clearSession} from './session.js';
 const $=id=>document.getElementById(id);
 $('client-id').value=oauthConfig?'':restoreClientId();
@@ -289,8 +289,8 @@ function bar(container,name,value,share,colour='') {
 const calculations=new WeakMap();
 function current(){const liveSnaps=liveSnapshots(),owner=liveSnaps||store;let accounts=calculations.get(owner);if(!accounts){accounts=new Map();calculations.set(owner,accounts);}const key=JSON.stringify(selectedAccounts);if(!accounts.has(key))accounts.set(key,buildPortfolio(liveSnaps||store.snapshots,store.dividends,selectedAccounts??'',store.reports||[],store.smallcases||[]));return accounts.get(key);}
 // Overview history (written daily by the collector). Loaded once per folder, after the dashboard.
-let history=null,historyRoot=null,historyMetric='multiple',historyRange='All',trends=null,historyPlace='All India';
-const hiddenLines=new Set();
+let history=null,historyRoot=null,historyMetric='multiple',historyRange='All',trends=null;
+let {place:historyPlace,currency:historyCurrency,hidden}=restoreChart();const hiddenLines=new Set(hidden);
 async function loadHistory(force=false){
  const rootId=store?.root?.id;if(!rootId||!cloudCache||(!force&&historyRoot===rootId))return;historyRoot=rootId;
  try{
@@ -323,7 +323,8 @@ function renderHistory(){
  // The chosen range sets the start; every comparison starts at the portfolio's value that day (ARC-0006).
  const start=rangeStart(all.points,RANGES.find(([k])=>k===historyRange)?.[1]),s={...all,points:all.points.filter(p=>p.date>=start)};
  const range=$('history-range');range.replaceChildren(...ranges.map(k=>{const b=text('button',k);b.type='button';b.setAttribute('role','radio');b.dataset.range=k;b.setAttribute('aria-checked',String(k===historyRange));return b;}));range.hidden=ranges.length<2;
- const lines=isX?[]:comparisons(history,s.points,historyPlace),shown=lines.filter(l=>!hiddenLines.has(l.id));
+ if(!places(history.realEstate).includes(historyPlace))historyPlace='All India';
+ const lines=isX?[]:comparisons(history,s.points,historyPlace,historyCurrency),shown=lines.filter(l=>!hiddenLines.has(l.id));
  // A line's published part and its estimate are separate paths; they share the joining point.
  const parts=shown.flatMap(l=>{const first=l.points.findIndex(p=>p.estimate);return first<0?[{id:l.id,points:l.points}]:[{id:l.id,points:l.points.slice(0,first)},{id:l.id,estimate:true,points:l.points.slice(Math.max(0,first-1))}];});
  const w=Math.max(280,Math.round(box.clientWidth||640)),g=chartGeometry(s.points,{base:isX?0:1,width:w,height:Math.max(150,Math.round(box.clientHeight||Math.min(220,w*0.42))),others:parts.map(p=>p.points)});
@@ -331,6 +332,10 @@ function renderHistory(){
  if(lines.length){
   const own=text('span');own.append(text('i','','race-key h-key-line'),'Value ÷ invested');legend.append(own);
   for(const l of lines){const label=text('label',''),tick=document.createElement('input');tick.type='checkbox';tick.dataset.line=l.id;tick.checked=!hiddenLines.has(l.id);label.append(tick,text('i','','race-key h-key-'+l.id),l.label);legend.append(label);}
+  if(shown.some(l=>l.id==='sp500')){
+   const pick=document.createElement('select');pick.id='history-currency';pick.setAttribute('aria-label','S&P 500 currency');
+   for(const [value,name] of [['inr','S&P in ₹'],['usd','S&P in $']])pick.add(new Option(name,value,false,value===historyCurrency));legend.append(pick);
+  }
   if(shown.some(l=>l.id==='estate')){
    const pick=document.createElement('select');pick.id='history-place';pick.setAttribute('aria-label','Real estate place');
    for(const name of places(history.realEstate))pick.add(new Option(name,name,false,name===historyPlace));legend.append(pick);
@@ -362,7 +367,8 @@ function renderHistory(){
 let historySize='';new ResizeObserver(()=>{const b=$('history-chart'),k=Math.round(b.clientWidth/24)+'x'+Math.round(b.clientHeight/24);if(history&&k!==historySize){historySize=k;renderHistory();}}).observe($('history-chart'));
 $('history-legend').addEventListener('change',event=>{
  const {id,value,checked,dataset}=event.target;
- if(dataset.line){used('range');if(checked)hiddenLines.delete(dataset.line);else hiddenLines.add(dataset.line);}else if(id==='history-place')historyPlace=value;else return;
+ if(dataset.line){used('range');if(checked)hiddenLines.delete(dataset.line);else hiddenLines.add(dataset.line);}else if(id==='history-place')historyPlace=value;else if(id==='history-currency')historyCurrency=value;else return;
+ saveChart({hidden:[...hiddenLines],place:historyPlace,currency:historyCurrency});
  renderHistory();
  if(dataset.line)$('history-legend').querySelector('[data-line="'+dataset.line+'"]')?.focus();
 });

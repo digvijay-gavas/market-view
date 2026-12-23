@@ -58,12 +58,13 @@ export function repoSeries(dates,start,rates=REPO_RATES){
 // The history file's daily closes as a line.
 const closeSeries=(closes,dates,start)=>benchmarkSeries({benchmark:closes},dates).map(p=>({date:p.date,value:num(p.value)?start*p.value:null}));
 
-export function comparisons(doc,points,place='All India'){
+// `currency`: the S&P 500 in rupees (what a rupee investor got) or in its own dollars.
+export function comparisons(doc,points,place='All India',currency='inr'){
  if(!points.length)return [];
  const dates=points.map(p=>p.date),start=points[0].value,src=placeSource(place,doc?.realEstate);
  return [
   {id:'nifty',label:'Nifty 50',points:closeSeries(doc?.benchmark,dates,start)},
-  {id:'sp500',label:'S&P 500 (₹)',points:closeSeries(doc?.sp500,dates,start)},
+  {id:'sp500',label:'S&P 500 ('+(currency==='usd'?'$':'₹')+')',points:closeSeries(currency==='usd'?{closes:doc?.sp500?.usd}:doc?.sp500,dates,start)},
   {id:'gold',label:'Gold',points:closeSeries(doc?.gold,dates,start)},
   {id:'repo',label:'Repo rate',points:repoSeries(dates,start)},
   {id:'estate',label:'Real estate',source:src?.source||null,points:realEstateSeries(src,dates,start)}

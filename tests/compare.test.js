@@ -10,6 +10,8 @@ test('every line starts at the portfolio value on the first charted day',()=>{
  assert.deepEqual(lines.map(l=>l.id),['nifty','sp500','gold','repo','estate']);
  for(const l of lines)near(l.points[0].value,0.9);
  near(lines[0].points[1].value,0.99);near(lines[1].points[1].value,0.99);
+ const dollars=comparisons({sp500:{...closes,usd:[['2026-10-05',10],['2026-10-07',12]]}},points,'All India','usd')[0];
+ assert.equal(dollars.label,'S&P 500 ($)');near(dollars.points[1].value,1.08);
  assert.deepEqual(comparisons({},points).map(l=>l.id),['repo','estate'],'no prices yet: those lines are absent');
 });
 test('repo rate compounds daily at the rate in force that day',()=>{

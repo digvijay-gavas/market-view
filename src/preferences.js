@@ -15,3 +15,13 @@ const coreKey=(client,root)=>'marketView.core:'+client+':'+root;
 export function normalizeCore(value){return Array.isArray(value)&&value.every(x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(x))?[...new Set(value)].sort():null;}
 export function restoreCore(client,root,storage){try{return normalizeCore(JSON.parse((storage??globalThis.localStorage).getItem(coreKey(client,root))||'null'));}catch{return null;}}
 export function saveCore(client,root,value,storage){try{(storage??globalThis.localStorage).setItem(coreKey(client,root),JSON.stringify(normalizeCore(value)));return true;}catch{return false;}}
+
+// Overview chart: the comparison lines unticked and the real estate place chosen, in this browser.
+const chartKey='marketView.chart';
+export function normalizeChart(value){
+ const hidden=Array.isArray(value?.hidden)?[...new Set(value.hidden.filter(x=>typeof x==='string'&&/^[a-z0-9]{1,20}$/.test(x)))]:[];
+ const place=typeof value?.place==='string'&&value.place&&value.place.length<=60?value.place:'All India';
+ return {hidden,place,currency:value?.currency==='usd'?'usd':'inr'};
+}
+export function restoreChart(storage){try{return normalizeChart(JSON.parse((storage??globalThis.localStorage).getItem(chartKey)));}catch{return normalizeChart(null);}}
+export function saveChart(value,storage){try{(storage??globalThis.localStorage).setItem(chartKey,JSON.stringify(normalizeChart(value)));return true;}catch{return false;}}

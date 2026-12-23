@@ -116,7 +116,7 @@ export async function compileHistory(publisher,{instruments={},fetcher=fetch,del
  // Nifty 50 and gold closes for the overview chart's comparison lines (the viewer rebases them).
  const series=async m=>{try{const c=await yahooCloses({ticker:m.ticker},{from,fetcher});return {...m,closes:[...c].sort((a,b)=>a[0].localeCompare(b[0]))};}catch{return null;}};
  const benchmark=await series(BENCHMARK),gold=await series(GOLD),realEstate=await familyRates(publisher);
- const usd=await series(SP500),fx=await series({ticker:USD_INR}),sp500=usd&&fx?{...SP500,closes:inRupees(usd.closes,fx.closes)}:null;
+ const usd=await series(SP500),fx=await series({ticker:USD_INR}),sp500=usd?{...SP500,usd:usd.closes,closes:fx?inRupees(usd.closes,fx.closes):[]}:null;
  const doc={...history,benchmark,sp500,gold,realEstate,generatedAt:now.toISOString(),from,captures:captures.length,stocks:slugs.length,unpriced:missing};
  await store.jsonFile(HISTORY_FILE,store.rootId,doc);
  await store.jsonFile(TRENDS_FILE,store.rootId,buildTrends(closes,held,symbols,now));
