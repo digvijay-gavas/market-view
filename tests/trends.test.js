@@ -41,3 +41,9 @@ test('BM target on the portfolio bar is target × BM value ÷ portfolio value',a
  assert.equal(bmTargetShare(null,500,1000),null);assert.equal(bmTargetShare(10,null,1000),null);
  const b=holdingBar(null,null,1000,20,5);assert.equal(b.fill,0,'not held: empty bar');assert.equal(b.target,25);assert.equal(b.mark,null);
 });
+test('Yahoo name of a symbol: NSE share by name on BSE, other codes and NSE symbols unchanged',async()=>{
+ const {yahooTicker}=await import('../src/yahoo.js');
+ assert.equal(yahooTicker({symbol:'544937',exchange:'BSE'}),'NSE.BO');
+ assert.equal(yahooTicker({symbol:'500325',exchange:'BSE'}),'500325.BO');
+ assert.equal(yahooTicker({symbol:'M&M',exchange:'NSE'}),'M&M.NS');
+});

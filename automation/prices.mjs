@@ -1,3 +1,4 @@
+import {yahooTicker} from '../src/yahoo.js';
 const finite=x=>typeof x==='number'&&Number.isFinite(x);
 export async function jsonGet(url,{fetcher=fetch,token}={}){
  const response=await fetcher(url,{headers:{Accept:'application/json',...(token?{Authorization:'Bearer '+token,'X-API-VERSION':'1.0'}:{'User-Agent':'MarketViewCollector/1.0'})},signal:AbortSignal.timeout(15000),credentials:'omit'});
@@ -6,7 +7,7 @@ export async function jsonGet(url,{fetcher=fetch,token}={}){
 }
 // Yahoo Finance chart quote for an NSE/BSE symbol (cross-check and fallback for Groww).
 export async function yahooQuote(m,{fetcher=fetch}={}){
- const ticker=m.symbol+(m.exchange==='BSE'?'.BO':'.NS');
+ const ticker=yahooTicker(m);
  const doc=await jsonGet('https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(ticker)+'?range=1d&interval=1d',{fetcher});
  const meta=doc?.chart?.result?.[0]?.meta,ltp=Number(meta?.regularMarketPrice),at=Number(meta?.regularMarketTime);
  if(!Number.isFinite(ltp)||ltp<=0)throw Object.assign(new Error('PRICE_RESPONSE_INVALID'),{code:'PRICE_RESPONSE_INVALID'});

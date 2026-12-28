@@ -2,6 +2,7 @@
 // latest capture on or before that day) valued at that day's closing price, plus open-holdings
 // XIRR from the purchase lots bought by then. Written by the collector to
 // market-view-data/_market-view-history.json; the viewer only reads it.
+import {yahooTicker} from '../src/yahoo.js';
 import {GROUPS_FILE,GROUPS_SOURCE,parseGroups} from '../src/groups.js';
 import {parseRates,RATES_SOURCE} from '../src/compare.js';
 import {openHoldingsXirr} from '../src/xirr.js';
@@ -69,7 +70,7 @@ export function buildTrends(closes,held,symbols={},now=new Date()){
 }
 // Yahoo daily closes keyed by IST date.
 export async function yahooCloses(m,{from,fetcher=fetch}={}){
- const ticker=m.ticker||m.symbol+(m.exchange==='BSE'?'.BO':'.NS'),period1=Math.floor(Date.parse(from+'T00:00:00Z')/1000)-7*86400,period2=Math.floor(Date.now()/1000)+86400;
+ const ticker=m.ticker||yahooTicker(m),period1=Math.floor(Date.parse(from+'T00:00:00Z')/1000)-7*86400,period2=Math.floor(Date.now()/1000)+86400;
  const response=await fetcher('https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(ticker)+'?interval=1d&period1='+period1+'&period2='+period2,{headers:{Accept:'application/json','User-Agent':'MarketViewCollector/1.0'},signal:AbortSignal.timeout(20000)});
  if(!response.ok)throw new Error('HISTORY_HTTP_'+response.status);
  const r=(await response.json())?.chart?.result?.[0],ts=r?.timestamp||[],close=r?.indicators?.quote?.[0]?.close||[];

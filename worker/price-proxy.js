@@ -4,6 +4,7 @@
 // price (Groww challenges Worker traffic since Nov 2026; kept in case that lifts).
 // Each answer says which source priced each stock and why the others failed, so the viewer
 // can log source reliability. A source that signals rate limiting is skipped for the rest of the call.
+import {yahooTicker} from '../src/yahoo.js';
 const SLUG=/^[a-z0-9][a-z0-9_-]{0,119}$/, SYMBOL=/^[A-Z0-9&_.-]{1,24}$/;
 // Cloudflare's free plan allows 50 subrequests per invocation (fetches and cache calls).
 // Each stock reserves its worst case before starting; stocks that do not fit are returned as
@@ -40,7 +41,7 @@ const finite=x=>x!==null&&x!==''&&x!==undefined&&Number.isFinite(Number(x));
 
 async function yahoo(item,deps,now){
  if(!item.symbol)throw new Upstream('NO_SYMBOL');
- const ticker=item.symbol+(item.exchange==='BSE'?'.BO':'.NS');
+ const ticker=yahooTicker(item);
  let doc;try{doc=await cachedJSON(YAHOO+encodeURIComponent(ticker)+'?range=1d&interval=1d',PRICE_TTL,deps);}
  catch(error){if(error.code==='HTTP_404')throw new Upstream('NOT_FOUND');throw error;}
  const meta=doc?.chart?.result?.[0]?.meta;if(!meta)throw new Upstream('NOT_FOUND');

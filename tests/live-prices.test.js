@@ -97,7 +97,7 @@ test('relay prices symbols through Yahoo and falls back to Groww, reporting why'
  assert.deepEqual(body.failures.sort(),['nosym','nse']);
  assert.equal(body.reasons.nse,'yahoo:NOT_FOUND groww:429');assert.equal(body.throttled.groww.status,429);
  assert.equal(body.retryAfter,null,'one blocked source is not a reason to back off');
- assert.ok(calls.some(u=>u.includes('544937.BO')));
+ assert.ok(calls.some(u=>u.includes('/NSE.BO?')));
 });
 test('relay falls back to Groww when Yahoo misses a stock',async()=>{
  const body=await (await handle(req('/quotes?items=x:NSE:XYZ'),{},{cache:null,fetcher:yahooAndGroww([],{growwStatus:200})})).json();
