@@ -219,6 +219,13 @@ Git under the private collector home. Collection does not submit buy/sell orders
 
 Satellite groups: a `portfolio_subgroups.json` in the `market-data` folder, `{"Group name": ["SYMBOL", …]}`, replaces Core / Satellite with one planet per group (ARC-0005). The collector copies it after the daily capture (`node automation/cli.mjs core` does it at once). `NSE` means National Stock Exchange of India, listed on BSE. Holdings in no group are shown as "Not grouped".
 
+## Business analysis processor
+
+After the daily capture the PC analyses up to two holdings that have no entry for the latest ended
+quarter (ARC-0007); `"analysis": false` in the collector's `config.json` stops it. By hand:
+`node automation/cli.mjs analyse --limit 3` (or `--all`, or `--only <slug>`). It needs the Claude Code
+CLI signed in on the PC, and its run is shown on the Status tab.
+
 ## Business analysis
 When `market-view-data/_market-view-analysis.json` exists, each holding shows a ring for how its business
 is doing, with its own card over past quarters and a map beside the list (ARC-0007). Each part opens to show its figures and rule.

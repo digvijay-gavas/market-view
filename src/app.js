@@ -9,7 +9,7 @@ import {TRENDS_FILE,validTrends,dmaGap,trendGeometry,holdingBar,bmTargetShare} f
 import {raceScale,raceProgress,shortAgo,accountColors,donutSlices,ACCOUNT_COLORS,OTHER_COLOR} from './charts.js';
 import {decryptClientId,rememberUnlock,restoreUnlock,touchUnlock,forgetUnlock} from './pin.js';
 import {RefreshSchedule} from './refresh.js';
-import {ANALYSIS_FILE,validAnalysis} from './analysis.js';
+import {ANALYSIS_FILE,STATUS_FILE,statusLine,stockLine,validAnalysis} from './analysis.js';
 import {COMMENTS_FILE,validComments,notesFor,addNote,removeNote,saveComments,setPlan,planFor} from './comments.js';
 import {ringButton,fillRingCard,drawMap} from './analysis-view.js';
 import {holdingPeriod,periodLabel,dayFromTrend,groupHoldings,matchCore,validCore,CORE_FILE} from './holding-detail.js';
@@ -150,7 +150,7 @@ function clearData() {
   generation++;selectionRoot=null;selectedAccounts=null;controller?.abort();controller=null;reader=null;store=null;selectedRoot=null;busy=false;live.clear();$('live-bar').hidden=true;$('topbar-pill').hidden=false;
   $('dashboard').hidden=true;$('folder-panel').hidden=true;
   document.documentElement.classList.remove('app-loaded');currentWarnings=[];sourcePage=warningPage=allocationPage=0;showView('overview');
-  for(const id of ['source-pages','warning-pages','history-chart'])$(id).replaceChildren();history=null;historyRoot=null;trends=null;groupList=null;analysis=null;comments=null;$('holdings-map').replaceChildren();$('ring-dialog').close();
+  for(const id of ['source-pages','warning-pages','history-chart'])$(id).replaceChildren();history=null;historyRoot=null;trends=null;groupList=null;analysis=null;comments=null;analysisStatus=null;$('analysis-state').textContent='—';$('holdings-map').replaceChildren();$('ring-dialog').close();
   $('back-portfolio').hidden=true;
   for(const id of ['positions','stats','allocation','largest','provenance','warnings','folder-results'])$(id).replaceChildren();
   $('account-options').replaceChildren();$('account-panel').hidden=true;$('account-button').setAttribute('aria-expanded','false');$('account-button').textContent='Accounts: All accounts ▾';$('account-chip').hidden=true;$('menu-dashboard').hidden=true;$('folder-id').value='';$('search').value='';$('freshness').textContent='';$('store-name').textContent='Portfolio';
@@ -292,7 +292,7 @@ function bar(container,name,value,share,colour='') {
 const calculations=new WeakMap();
 function current(){const liveSnaps=liveSnapshots(),owner=liveSnaps||store;let accounts=calculations.get(owner);if(!accounts){accounts=new Map();calculations.set(owner,accounts);}const key=JSON.stringify(selectedAccounts);if(!accounts.has(key))accounts.set(key,buildPortfolio(liveSnaps||store.snapshots,store.dividends,selectedAccounts??'',store.reports||[],store.smallcases||[]));return accounts.get(key);}
 // Overview history (written daily by the collector). Loaded once per folder, after the dashboard.
-let history=null,historyRoot=null,historyMetric='multiple',historyRange='All',trends=null,analysis=null,comments=null;
+let history=null,historyRoot=null,historyMetric='multiple',historyRange='All',trends=null,analysis=null,comments=null,analysisStatus=null;
 let {place:historyPlace,currency:historyCurrency,hidden}=restoreChart();const hiddenLines=new Set(hidden);
 async function loadHistory(force=false){
  const rootId=store?.root?.id;if(!rootId||!cloudCache||(!force&&historyRoot===rootId))return;historyRoot=rootId;
@@ -308,6 +308,10 @@ async function loadHistory(force=false){
   const mv=await cloudCache.mvFolder(rootId),af=mv&&(await cloudCache.list("trashed = false and '"+mv.id+"' in parents and name = '"+ANALYSIS_FILE+"'"))[0];
   analysis=af?validAnalysis(await cloudCache.request('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(af.id)+'?alt=media&supportsAllDrives=true')):null;
  }catch{analysis=null;}
+ try{
+  const mv=await cloudCache.mvFolder(rootId),sf=mv&&(await cloudCache.list("trashed = false and '"+mv.id+"' in parents and name = '"+STATUS_FILE+"'"))[0];
+  analysisStatus=sf?await cloudCache.request('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(sf.id)+'?alt=media&supportsAllDrives=true'):null;
+ }catch{analysisStatus=null;}
  try{
   const mv=await cloudCache.mvFolder(rootId),nf=mv&&(await cloudCache.list("trashed = false and '"+mv.id+"' in parents and name = '"+COMMENTS_FILE+"'"))[0];
   comments=nf?validComments(await cloudCache.request('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(nf.id)+'?alt=media&supportsAllDrives=true')):{notes:[],plans:[]};
@@ -489,6 +493,7 @@ function notesPanel(r){
 // The switch appears only when there is something to show.
 function renderMap(rows){
  const judged=rows.filter(r=>analysis?.stocks.has(r.key));
+ if(analysis)$('analysis-state').textContent=statusLine(analysisStatus,analysis.stocks.size,analysisStatus?.held??trends?.stocks.size??rows.length);
  $('holdings-view').hidden=!analysis?.stocks.size;const map=asMap&&!$('holdings-view').hidden;
  $('holdings-table').hidden=map;$('holdings-map').hidden=!map;
  $('show-list').setAttribute('aria-pressed',String(!map));$('show-map').setAttribute('aria-pressed',String(map));
@@ -602,6 +607,7 @@ function fillHoldingDialog(r,p,total,targetShare){
  if(r.bmState!=='other')title.append(text('span',{member:'BM',missing:'Not held',unresolved:'Match unclear',removed:'Removed from BM'}[r.bmState],'bm-badge '+r.bmState));
  head.append(title,text('p',r.placeholder?'Not held in selected accounts':r.accounts.join(' · '),'fine'));
  const judged=analysis?.stocks.get(r.key);if(judged)head.append(ringButton(judged.at(-1),priceGap(r),r.name,from=>openRing(r,from),planMark(r)));
+ if(analysisStatus||judged)head.append(text('p',stockLine(analysisStatus,r.key,judged),'fine'));
  const summary=text('div','','detail-summary');for(const [k,v,cls] of [['Value',r.placeholder?'—':money(r.value),''],['Invested',r.placeholder?'—':money(r.cost),''],['Unrealised',r.placeholder?'—':money(r.pnl),r.pnl<0?'loss':'gain'],['Return',pct(r.returnPct),r.pnl<0?'loss':'gain'],['XIRR',r.placeholder||!numeric(r.xirr)?'—':pct(r.xirr),numeric(r.xirr)?(r.xirr<0?'loss':'gain'):''],['Quantity',number(r.quantity),'']]){const d=text('div');d.append(text('span',k,'fine'),text('strong',v,cls));summary.append(d);}
  const bar=text('div','','detail-bar');weightBar(bar,r,total,Math.max(numeric(r.weight)?r.weight:0,numeric(r.cost)&&numeric(total)&&total>0?r.cost/total*100:0,targetShare||0)*1.15,targetShare);
  const per=(v,q)=>numeric(v)&&numeric(q)&&q>0?v/q:null,avg=per(r.cost,r.quantity),price=per(r.value,r.quantity);

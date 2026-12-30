@@ -35,17 +35,20 @@ export async function scheduledRun(home=defaultHome()){
  const state=await readJSON(join(home,'state.json'),{}),daily=dailyDue(validateConfig(config),state);
  const result=daily.due?await managedRun(home,{force:true,positionsNow:true,scheduled:true,daily:daily.day}):await managedRun(home);
  let historyResult=null;if(daily.due)try{const {history}=await import('./worker.mjs');historyResult=await history(home);}catch(error){historyResult={error:String(error.message||error)};}
- return {ran:result.ran,reason:result.reason,daily:daily.due,history:historyResult};
+ // A few holdings a day, inside the Windows task's time limit (ARC-0007). config.analysis: false stops it.
+ let analysisResult=null;if(daily.due&&config.analysis!==false)try{const {analyse}=await import('./analyse.mjs');analysisResult=await analyse(home,{limit:2,budgetMs:6*60000});}catch(error){analysisResult={error:String(error.message||error).slice(0,80)};}
+ return {ran:result.ran,reason:result.reason,daily:daily.due,history:historyResult,analysis:analysisResult};
 }
 export async function main(args=process.argv.slice(2)){
  const command=args[0]||'help',home=outsideRepo(option(args,'home',defaultHome())),configPath=join(home,'config.json');
- if(command==='help'){console.log('collector init | pin ACCOUNT | login ACCOUNT | run [--force] [--positions-now] [--dry-run] | scheduled | status | enable | disable | install | export FILE | import FILE\nGoogle sign-in, the admin page and the scheduled task belong to View Back (npm run admin).\nAll commands accept --home PRIVATE_DIRECTORY. Secrets are entered through masked terminal prompts, never CLI arguments.');return;}
+ if(command==='help'){console.log('collector init | pin ACCOUNT | login ACCOUNT | run [--force] [--positions-now] [--dry-run] | scheduled | status | enable | disable | install | analyse [--limit N|--all] [--only slug,slug] | export FILE | import FILE\nGoogle sign-in, the admin page and the scheduled task belong to View Back (npm run admin).\nAll commands accept --home PRIVATE_DIRECTORY. Secrets are entered through masked terminal prompts, never CLI arguments.');return;}
  if(command==='init'){
   if(await readJSON(configPath,null))throw new Error('CONFIG_ALREADY_EXISTS');await protectHome(home);
   const accounts=String(option(args,'accounts','self')).split(',').map(id=>({id:id.trim(),enabled:true}));
   const config=validateConfig({version:1,enabled:false,rootId:option(args,'root',''),accounts,schedule:{open:'09:15',close:'15:30',intervalSeconds:600,jitterSeconds:60},priceProvider:'groww-public',browserChannel:'chrome',legacyCompatibility:true});
   const vault=await new Vault(home).open(true);await vault.save();await atomicJSON(configPath,config);console.log('Initialized encrypted collector state:',home);return;
  }
+ if(command==='analyse'){const {analyse}=await import('./analyse.mjs'),limit=option(args,'limit',''),only=option(args,'only','');console.log(JSON.stringify(await analyse(home,{limit:args.includes('--all')?Infinity:Number(limit)||3,only:only?only.split(','):null,log:line=>console.log(line)})));return;}
  if(command==='scheduled'){console.log(JSON.stringify(await scheduledRun(home)));return;}
  if(command==='script'){const {scriptCommand}=await import('./script-cli.mjs');console.log(JSON.stringify(await scriptCommand(home,args.slice(1)),null,2));return;}
  if(command==='core'){const {coreList}=await import('./worker.mjs');console.log(JSON.stringify(await coreList(home),null,2));return;}

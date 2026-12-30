@@ -2,6 +2,23 @@
 // judgement (market-view-data/_market-view-analysis.json). Pure: the figures may come from any
 // source; nothing here fetches them. Five parts, always in this order.
 export const ANALYSIS_FILE='_market-view-analysis.json';
+export const STATUS_FILE='_market-view-analysis-status.json';
+export const daysAgo=(iso,now=new Date())=>{const d=Math.floor((now-Date.parse(iso))/86400000);return !Number.isFinite(d)?'':d<1?'today':d===1?'yesterday':d+' days ago';};
+// When the processor last looked at one holding, for its detail.
+export function stockLine(status,slug,entries,now=new Date()){
+ const s=status?.stocks?.[slug],at=entries?.at(-1);
+ if(s?.result==='not-a-company')return 'Not a company: no business analysis';
+ if(s&&['failed','no-figures'].includes(s.result))return 'Results could not be read, tried '+daysAgo(s.checkedAt,now);
+ if(at)return quarterLabel(at.period)+' quarter'+(at.judgedAt?', analysed '+daysAgo(at.judgedAt,now):'');
+ return 'Not analysed yet';
+}
+// The Status tab's line about the processor's runs.
+export function statusLine(status,analysed,held,now=new Date()){
+ const count=analysed+' of '+held+' holdings analysed';
+ if(!status?.ranAt)return count+' · the processor has not run yet';
+ const r=status.lastRun||{};
+ return count+' · last run '+daysAgo(status.ranAt,now)+': '+(r.added||0)+' added'+(r.failed?', '+r.failed+' could not be read':'')+(r.stoppedBy==='claude-limit'?', stopped at Claude’s usage limit':'');
+}
 export const PARTS=Object.freeze([
  {id:'growth',name:'Growth',asks:'Is profit getting bigger?'},
  {id:'real',name:'Real profit',asks:'Does the profit come from the business, not one-off items?'},
@@ -16,6 +33,8 @@ export const quarterLabel=p=>MONTHS[p.slice(5)]+' '+p.slice(2,4);
 const yearBefore=p=>(Number(p.slice(0,4))-1)+p.slice(4);
 const change=(now,was)=>num(now)&&num(was)&&was>0?Math.round((now/was-1)*100):null;
 const signed=v=>num(v)?(v>0?'+':'')+v+'%':'n/a';
+// The n quarters ending with `period`, oldest first.
+export const quartersTo=(period,n)=>Array.from({length:n},(_,i)=>{const at=Number(period.slice(0,4))*4+Number(period.slice(5))/3-1-(n-1-i);return Math.floor(at/4)+'-'+String((at%4+1)*3).padStart(2,'0');});
 const total=list=>list.every(num)?list.reduce((a,b)=>a+b,0):null;
 
 export const SKILL_VERSION=2;
@@ -43,8 +62,9 @@ export function judgeQuarter(figures,period){
  const under=q=>q&&num(q.profitBeforeTax)?q.profitBeforeTax-(q.oneOff||0):null;
  const quarter=comparable?change(under(now),under(was)):null;
  const reported=comparable?change(now?.profitBeforeTax,was?.profitBeforeTax):null;
- const last=periods.slice(-4),prior=periods.slice(-8,-4);
- const full=comparable&&last.length===4&&prior.length===4;
+ // A year is four consecutive quarters: an older one never stands in for a missing one.
+ const span=quartersTo(period,8),last=span.slice(4),prior=span.slice(0,4),lastFull=last.every(p=>by.has(p));
+ const full=comparable&&lastFull&&prior.every(p=>by.has(p));
  const thisYear=full?total(last.map(p=>under(by.get(p)))):null,lastYear=full?total(prior.map(p=>under(by.get(p)))):null,year=change(thisYear,lastYear);
 
  const growth=year===null||quarter===null?part('growth','na','Not enough comparable quarters')
@@ -53,8 +73,8 @@ export function judgeQuarter(figures,period){
     [quarterLabel(period)+' quarter',money(under(now))],[quarterLabel(yearBefore(period))+' quarter',money(under(was))],['Change',signed(quarter)],['As reported, with one-off items',signed(reported)]]);
 
  const gain=reported!==null&&quarter!==null&&reported-quarter>=10,charge=reported!==null&&quarter!==null&&quarter-reported>=10;
- const pbt=total(last.map(p=>by.get(p).profitBeforeTax)),other=figures.lender?0:total(last.map(p=>by.get(p).otherIncome));
- const gains=last.reduce((a,p)=>a+Math.max(0,by.get(p).oneOff||0),0);
+ const pbt=lastFull?total(last.map(p=>by.get(p).profitBeforeTax)):null,other=figures.lender?0:lastFull?total(last.map(p=>by.get(p).otherIncome)):null;
+ const gains=lastFull?last.reduce((a,p)=>a+Math.max(0,by.get(p).oneOff||0),0):0;
  const penalties=periods.slice(-8).filter(p=>by.get(p).penalty).length;
  let real;
  if(!now||!num(pbt)||!num(other))real=part('real','na','Profit or other income is missing');

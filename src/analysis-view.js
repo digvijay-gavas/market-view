@@ -1,7 +1,7 @@
 // The screen side of the analysis: the ring icon, the ring's own card with past quarters, and the
 // named map. The ring's parts keep fixed places, growth centred at the top; the four boxes in the
 // middle show where the stock sits on the map. Judging is in analysis.js.
-import {PARTS,VERDICTS,strength,place,quarterLabel} from './analysis.js';
+import {PARTS,VERDICTS,strength,place,quarterLabel,daysAgo} from './analysis.js';
 const NS='http://www.w3.org/2000/svg';
 const svg=(name,attrs={},value)=>{const e=document.createElementNS(NS,name);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);if(value!==undefined)e.textContent=value;return e;};
 const el=(tag,value='',cls='')=>{const e=document.createElement(tag);if(value!=='')e.textContent=value;if(cls)e.className=cls;return e;};
@@ -68,7 +68,7 @@ export function fillRingCard({head,body},{name,entries,gap,notes}){
  const picks=steps.map((s,i)=>{const b=el('button','','ring-step');b.type='button';b.append(ringIcon(s.entry.parts,s.gap),el('span',s.short));b.addEventListener('click',()=>{stop();at=i;paint();});strip.append(b);return b;});
  function paint(){
   const now=steps[at],before=steps[at-1];
-  paintRing(ring,now.entry.parts,now.gap,markAt(at));when.textContent=now.label;
+  paintRing(ring,now.entry.parts,now.gap,markAt(at));when.textContent=now.label+(now.entry.judgedAt?' · analysed '+daysAgo(now.entry.judgedAt):'');
   price.textContent=num(now.gap)?'Price '+gapText(now.gap)+' against its 200-day average':'No 200-day average for the price';
   slider.value=at;play.textContent=timer?'❚❚ Pause':'▶ Play';play.hidden=steps.length<2;controls.hidden=strip.hidden=steps.length<2;
   picks.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===at)));
