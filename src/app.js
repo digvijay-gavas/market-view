@@ -9,6 +9,9 @@ import {TRENDS_FILE,validTrends,dmaGap,trendGeometry,holdingBar,bmTargetShare} f
 import {raceScale,raceProgress,shortAgo,accountColors,donutSlices,ACCOUNT_COLORS,OTHER_COLOR} from './charts.js';
 import {decryptClientId,rememberUnlock,restoreUnlock,touchUnlock,forgetUnlock} from './pin.js';
 import {RefreshSchedule} from './refresh.js';
+import {ANALYSIS_FILE,validAnalysis} from './analysis.js';
+import {COMMENTS_FILE,validComments,notesFor,addNote,removeNote,saveComments,setPlan,planFor} from './comments.js';
+import {ringButton,fillRingCard,drawMap} from './analysis-view.js';
 import {holdingPeriod,periodLabel,dayFromTrend,groupHoldings,matchCore,validCore,CORE_FILE} from './holding-detail.js';
 import {GROUPS_FILE,validGroups,matchGroups,planetName} from './groups.js';
 import {PortfolioCache,samePortfolio} from './cache.js';
@@ -147,7 +150,7 @@ function clearData() {
   generation++;selectionRoot=null;selectedAccounts=null;controller?.abort();controller=null;reader=null;store=null;selectedRoot=null;busy=false;live.clear();$('live-bar').hidden=true;$('topbar-pill').hidden=false;
   $('dashboard').hidden=true;$('folder-panel').hidden=true;
   document.documentElement.classList.remove('app-loaded');currentWarnings=[];sourcePage=warningPage=allocationPage=0;showView('overview');
-  for(const id of ['source-pages','warning-pages','history-chart'])$(id).replaceChildren();history=null;historyRoot=null;trends=null;groupList=null;
+  for(const id of ['source-pages','warning-pages','history-chart'])$(id).replaceChildren();history=null;historyRoot=null;trends=null;groupList=null;analysis=null;comments=null;$('holdings-map').replaceChildren();$('ring-dialog').close();
   $('back-portfolio').hidden=true;
   for(const id of ['positions','stats','allocation','largest','provenance','warnings','folder-results'])$(id).replaceChildren();
   $('account-options').replaceChildren();$('account-panel').hidden=true;$('account-button').setAttribute('aria-expanded','false');$('account-button').textContent='Accounts: All accounts ▾';$('account-chip').hidden=true;$('menu-dashboard').hidden=true;$('folder-id').value='';$('search').value='';$('freshness').textContent='';$('store-name').textContent='Portfolio';
@@ -289,7 +292,7 @@ function bar(container,name,value,share,colour='') {
 const calculations=new WeakMap();
 function current(){const liveSnaps=liveSnapshots(),owner=liveSnaps||store;let accounts=calculations.get(owner);if(!accounts){accounts=new Map();calculations.set(owner,accounts);}const key=JSON.stringify(selectedAccounts);if(!accounts.has(key))accounts.set(key,buildPortfolio(liveSnaps||store.snapshots,store.dividends,selectedAccounts??'',store.reports||[],store.smallcases||[]));return accounts.get(key);}
 // Overview history (written daily by the collector). Loaded once per folder, after the dashboard.
-let history=null,historyRoot=null,historyMetric='multiple',historyRange='All',trends=null;
+let history=null,historyRoot=null,historyMetric='multiple',historyRange='All',trends=null,analysis=null,comments=null;
 let {place:historyPlace,currency:historyCurrency,hidden}=restoreChart();const hiddenLines=new Set(hidden);
 async function loadHistory(force=false){
  const rootId=store?.root?.id;if(!rootId||!cloudCache||(!force&&historyRoot===rootId))return;historyRoot=rootId;
@@ -300,6 +303,15 @@ async function loadHistory(force=false){
   const tf=mv&&(await cloudCache.list("trashed = false and '"+mv.id+"' in parents and name = '"+TRENDS_FILE+"'"))[0];
   trends=tf?validTrends(await cloudCache.request('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(tf.id)+'?alt=media&supportsAllDrives=true')):null;
  }catch{history=null;trends=null;}
+ // How each business is doing, judged once per quarterly result and kept (ARC-0007).
+ try{
+  const mv=await cloudCache.mvFolder(rootId),af=mv&&(await cloudCache.list("trashed = false and '"+mv.id+"' in parents and name = '"+ANALYSIS_FILE+"'"))[0];
+  analysis=af?validAnalysis(await cloudCache.request('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(af.id)+'?alt=media&supportsAllDrives=true')):null;
+ }catch{analysis=null;}
+ try{
+  const mv=await cloudCache.mvFolder(rootId),nf=mv&&(await cloudCache.list("trashed = false and '"+mv.id+"' in parents and name = '"+COMMENTS_FILE+"'"))[0];
+  comments=nf?validComments(await cloudCache.request('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(nf.id)+'?alt=media&supportsAllDrives=true')):{notes:[],plans:[]};
+ }catch{comments=null;}
  // The Market app's Core watchlist, copied here daily by the collector (separate try: its absence must not hide the history).
  try{
   const mv=await cloudCache.mvFolder(rootId),cf=mv&&(await cloudCache.list("trashed = false and '"+mv.id+"' in parents and name = '"+CORE_FILE+"'"))[0];
@@ -435,6 +447,8 @@ function renderPositions(){
    const label={member:'BM',missing:'Not held',unresolved:'Match unclear',removed:'Removed from BM'}[r.bmState];
    title.append(text('span',label,'bm-badge '+r.bmState));
   }
+  const entries=analysis?.stocks.get(r.key);
+  if(entries){name.classList.add('has-ring');name.append(ringButton(entries.at(-1),priceGap(r),r.name,from=>openRing(r,from),planMark(r)));}
   name.append(title,text('small',r.bmState==='unresolved'?'Needs an exact instrument match':r.placeholder?'Not held in selected accounts':r.accounts.join(' · '),'fine'));
   if(r.removedSince)name.append(text('small','Absent from BM since '+r.removedSince.slice(0,10),'fine'));
   tr.append(name);
@@ -452,7 +466,38 @@ function renderPositions(){
  $('holdings-title').textContent=bmFilter==='all'?'Holdings · '+p.positions.length:'BM · '+rows.length;
  $('bm-note').textContent=p.bm.available?`BM rebalance ${p.bm.asOf||'unknown'} · saved ${stamp(p.bm.capturedAt)}. Faint white line: the BM target as a share of the whole portfolio. ${p.bm.historyAvailable?'Removed badges use saved membership history.':'No older BM capture: removals cannot be identified.'}`:p.bm.reason;
  $('table-note').textContent=`${rows.length} entries · Click a holding for details. Not-held placeholders never affect portfolio totals.`;
+ renderMap(rows);
 }
+// The business analysis: a ring on each row, its own card, and the named map of the same rows.
+const priceGap=r=>dmaGap(trends?.stocks.get(r.key),numeric(r.value)&&r.quantity>0?r.value/r.quantity:null);
+let stopRing=null,ringReturn=null,asMap=false;
+// The owner's plan for the holding, as the ring shows it. No rule for "time has come" is set yet.
+const planMark=r=>{const plan=planFor(comments?.plans,r.key);return plan?{plan,ready:false}:null;};
+function openRing(r,from){
+ used('ring',r.name);ringReturn=from;stopRing?.();
+ stopRing=fillRingCard({head:$('ring-dialog-head'),body:$('ring-dialog-body')},{name:r.name,entries:analysis.stocks.get(r.key),gap:priceGap(r),notes:notesPanel(r)});
+ const d=$('ring-dialog');if(!d.open)d.showModal();
+}
+// Notes are hidden when they could not be read, so a save never starts from a file that was not seen.
+function notesPanel(r){
+ if(comments===null||!cloudCache)return null;
+ const change=async fn=>{const mv=await cloudCache.mvFolder(store.root.id);if(!mv)throw new Error('NO_FOLDER');comments=validComments(await saveComments(cloudCache,mv.id,fn));};
+ return {list:()=>notesFor(comments.notes,r.key),plan:()=>planFor(comments.plans,r.key),
+  setPlan:async plan=>{await change(doc=>setPlan(doc,{slug:r.key,plan}));renderPositions();},canWrite:cloudCache.writeEnabled===true,
+  add:(text,general)=>change(doc=>addNote(doc,{slug:r.key,text,general})),remove:id=>change(doc=>removeNote(doc,id))};
+}
+// The switch appears only when there is something to show.
+function renderMap(rows){
+ const judged=rows.filter(r=>analysis?.stocks.has(r.key));
+ $('holdings-view').hidden=!analysis?.stocks.size;const map=asMap&&!$('holdings-view').hidden;
+ $('holdings-table').hidden=map;$('holdings-map').hidden=!map;
+ $('show-list').setAttribute('aria-pressed',String(!map));$('show-map').setAttribute('aria-pressed',String(map));
+ if(map)drawMap($('holdings-map'),judged.map(r=>({r,name:r.name,entry:analysis.stocks.get(r.key).at(-1),gap:priceGap(r),mark:planMark(r)})),(item,from)=>openRing(item.r,from));
+}
+for(const [id,map] of [['show-list',false],['show-map',true]])$(id).addEventListener('click',()=>{used('map');asMap=map;renderPositions();});
+$('ring-dialog-close').addEventListener('click',()=>$('ring-dialog').close());
+$('ring-dialog').addEventListener('click',e=>{if(e.target===e.currentTarget)$('ring-dialog').close();});
+$('ring-dialog').addEventListener('close',()=>{stopRing?.();stopRing=null;if(ringReturn?.isConnected)ringReturn.focus({preventScroll:true});});
 // Portfolio share bar: fill = current value's share, gold line = the share at the average buying
 // price (invested ÷ portfolio value), faint white line = BM target. Green beyond the gold line is gain,
 // red stripes short of it loss.
@@ -556,6 +601,7 @@ function fillHoldingDialog(r,p,total,targetShare){
  const head=$('holding-dialog-head');head.replaceChildren();const title=text('div','','holding-title');title.append(text('h3',r.name));
  if(r.bmState!=='other')title.append(text('span',{member:'BM',missing:'Not held',unresolved:'Match unclear',removed:'Removed from BM'}[r.bmState],'bm-badge '+r.bmState));
  head.append(title,text('p',r.placeholder?'Not held in selected accounts':r.accounts.join(' · '),'fine'));
+ const judged=analysis?.stocks.get(r.key);if(judged)head.append(ringButton(judged.at(-1),priceGap(r),r.name,from=>openRing(r,from),planMark(r)));
  const summary=text('div','','detail-summary');for(const [k,v,cls] of [['Value',r.placeholder?'—':money(r.value),''],['Invested',r.placeholder?'—':money(r.cost),''],['Unrealised',r.placeholder?'—':money(r.pnl),r.pnl<0?'loss':'gain'],['Return',pct(r.returnPct),r.pnl<0?'loss':'gain'],['XIRR',r.placeholder||!numeric(r.xirr)?'—':pct(r.xirr),numeric(r.xirr)?(r.xirr<0?'loss':'gain'):''],['Quantity',number(r.quantity),'']]){const d=text('div');d.append(text('span',k,'fine'),text('strong',v,cls));summary.append(d);}
  const bar=text('div','','detail-bar');weightBar(bar,r,total,Math.max(numeric(r.weight)?r.weight:0,numeric(r.cost)&&numeric(total)&&total>0?r.cost/total*100:0,targetShare||0)*1.15,targetShare);
  const per=(v,q)=>numeric(v)&&numeric(q)&&q>0?v/q:null,avg=per(r.cost,r.quantity),price=per(r.value,r.quantity);

@@ -57,6 +57,18 @@ if(usageMode){
  docs['usage-a']={version:1,user:{id:'22222222',name:'Synthetic Parent',email:'parent@example.test'},visits:[v('pa1',3000,25,{signIn:true,views:{holdings:15*60000,overview:6*60000,data:4*60000},features:{holding:4,refresh:1,live:2},holdings:{'SYNTHETIC Alpha':3,'SYNTHETIC Beta':1}}),v('pa2',90,12,{views:{overview:9*60000,allocation:3*60000},features:{'chart-tab':2,range:1}})]};
  docs['usage-b']={version:1,user:{id:'33333333',name:'Synthetic Child',email:'child@example.test'},visits:[v('ch1',400,4,{device:'phone',signIn:true,views:{overview:4*60000},features:{}})]};
 }
+// Business analysis (analysis=1): invented judgements and prices for the two invented companies.
+if(window.location?.search?.includes('analysis=1')){
+ const part=(verdict,why)=>({verdict,why,rule:'Invented rule.',facts:[['Invented figure','₹10 crore'],['Change','+5%']]});
+ const entry=(period,marks,priceGap,flag='')=>({period,skillVersion:1,flag,priceGap,parts:Object.fromEntries(['growth','real','steady','returns','owners'].map((id,i)=>[id,part(marks[i],'Invented reason for '+id)]))});
+ const points=(gap,dma=100)=>Array.from({length:40},(_,i)=>[new Date(Date.UTC(2026,7,1+i*2)).toISOString().slice(0,10),dma+i*gap/10,dma]);
+ children['synthetic-root'].push({...folder('mv-data','market-view-data'),parents:['synthetic-root']});
+ children['mv-data']=[file('analysis-copy','_market-view-analysis.json'),file('trends-copy','_market-view-trends.json'),...(children['mv-data']||[])];
+ docs['trends-copy']={version:1,window:200,generatedAt:'2026-01-01T10:00:00Z',stocks:{'synthetic-alpha':{points:points(3)},'synthetic-beta':{points:points(-4,200)}}};
+ docs['analysis-copy']={version:1,stocks:{
+  'synthetic-alpha':{entries:[entry('2025-06',['good','good','good','good','good'],12),entry('2025-09',['mid','good','good','good','good'],4),entry('2025-12',['mid','mid','good','good','good'],-3,'One-off gain')]},
+  'synthetic-beta':{entries:[entry('2025-06',['mid','good','mid','mid','na'],-9),entry('2025-09',['weak','weak','mid','mid','na'],-14),entry('2025-12',['weak','weak','weak','mid','na'],-18)]}}};
+}
 // Satellite groups (groups=1): the collector's copy, naming invented symbols.
 if(window.location?.search?.includes('groups=1')){
  const symbols={'synthetic-alpha':'ALPHA','synthetic-beta':'BETA'};
@@ -91,6 +103,8 @@ window.fetch=async function(input,options){
  if(usageMode&&url.pathname==='/drive/v3/about')return Response.json({user:{displayName:'Synthetic Viewer',emailAddress:'viewer@example.test',permissionId:'11111111'}});
  if(usageMode&&url.pathname==='/upload/drive/v3/files/usage-me'&&options.method==='PATCH'){docs['usage-me']=JSON.parse(options.body);return Response.json({id:'usage-me'});}
  if(usageMode&&url.pathname==='/drive/v3/files'&&options.method==='POST'&&JSON.parse(options.body).parents?.[0]==='usage-folder'){children['usage-folder'].push(file('usage-me',JSON.parse(options.body).name));return Response.json({id:'usage-me'});}
+ if(url.pathname==='/drive/v3/files'&&options.method==='POST'&&JSON.parse(options.body).name==='_market-view-comments.json'){children['mv-data'].push(file('comments-copy','_market-view-comments.json'));return Response.json({id:'comments-copy'});}
+ if(url.pathname==='/upload/drive/v3/files/comments-copy'&&options.method==='PATCH'){docs['comments-copy']=JSON.parse(options.body);return Response.json({id:'comments-copy'});}
  if(url.pathname==='/drive/v3/files'&&options.method==='POST'){
   const metadata=JSON.parse(options.body);if(metadata.parents?.[0]!=='synthetic-root'&&!(usageMode&&metadata.parents?.[0]==='mv-data'))throw new Error('Unexpected fixture write');
   appCacheFile={id:'synthetic-cache',name:metadata.name,size:'1000',mimeType:'application/json',parents:['synthetic-root'],capabilities:{canEdit:true}};if(typeof localStorage!=='undefined')localStorage.setItem('marketView.syntheticCacheName',metadata.name);return Response.json({id:'synthetic-cache'});
@@ -100,10 +114,16 @@ window.fetch=async function(input,options){
  if(url.pathname==='/drive/v3/files') {
   if(url.searchParams.get('q').includes("name = 'market-data'"))return Response.json({files:window.location?.search?.includes('folders=multiple')?[folder('synthetic-root','market-data'),folder('synthetic-second','market-data')]:[folder('synthetic-root','market-data')]});
   const ids=[...url.searchParams.get('q').matchAll(/'([^']+)' in parents/g)].map(x=>x[1]);
-  return Response.json({files:ids.flatMap(id=>children[id]||[])});
+  const wanted=/name = '(_market-view-[^']+)'/.exec(url.searchParams.get('q'))?.[1];
+  return Response.json({files:ids.flatMap(id=>children[id]||[]).filter(f=>!wanted||f.name===wanted)});
  }
  const id=decodeURIComponent(url.pathname.split('/').at(-1));
  if(id==='synthetic-root')return Response.json({...folder(id,'SYNTHETIC portfolio'),capabilities:{canAddChildren:!window.location?.search?.includes('viewer=1')}});
  if(docs[id]){mediaDownloads++;if(typeof document!=='undefined')document.querySelector('[role=note]').textContent='SYNTHETIC TEST FIXTURE — invented data, fake authorization, no Google requests. File downloads: '+mediaDownloads;return Response.json(docs[id]);}
  return new Response('',{status:404});
 };
+// The review page (analysis=1) signs itself in, as View Back's local viewer does.
+if(window.location?.search?.includes('analysis=1'))window.addEventListener('load',()=>setTimeout(()=>{
+ const panel=document.getElementById('connect-panel');if(!panel||panel.hidden)return;
+ document.getElementById('client-id').value='local.apps.googleusercontent.com';document.getElementById('connect').click();
+},300));

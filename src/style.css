@@ -394,3 +394,40 @@ button.quiet{min-height:32px;padding:4px 10px;font-size:12px;background:transpar
 .usage-recent li strong{font-weight:550}.usage-recent li span{color:var(--muted)}.usage-recent .usage-when{font-variant-numeric:tabular-nums}
 .usage-signin{display:inline-block;margin-left:6px;padding:1px 6px;border:1px solid #466653;border-radius:5px;font-size:10px;color:var(--accent)}
 @media (max-width:700px){.usage-recent li{grid-template-columns:1fr}.usage-table th:nth-child(6),.usage-table td:nth-child(6){display:none}}
+
+/* Business analysis: the ring, its card and the named map (ARC-0007). */
+.ring-svg{overflow:visible}.ring-arcs path{fill:none;stroke-width:4.5;transition:stroke .6s,stroke-width .6s}.ring-mark .mark-buy{fill:#3ddc84}.ring-mark .mark-exit{fill:#ff5a4e}
+.ring-svg rect{transition:fill .6s}
+@media(prefers-reduced-motion:reduce){.ring-arcs path,.ring-svg rect{transition:none}}
+.ring-svg path.ring-good{stroke:#5fd08a}.ring-svg path.ring-mid{stroke:#e8c25a;stroke-width:2.7}.ring-svg path.ring-weak{stroke:var(--red);stroke-dasharray:3 1.5}.ring-svg path.ring-na{stroke:#6b7475}
+.ring-svg rect.ring-box{fill:#3a4245}.ring-svg rect.ring-here{fill:#fff}
+.holding-name.has-ring{position:relative;padding-right:52px}
+.holding-name .ring-button{position:absolute;top:50%;right:6px;transform:translateY(-50%)}
+.ring-button{display:inline-flex;align-items:center;gap:6px;min-height:0;padding:2px;background:none;border:0;border-radius:8px}
+.holding-name .ring-button .ring-flag{position:absolute;right:42px;white-space:nowrap}
+.ring-flag{display:inline-block;margin-left:6px;padding:0 5px;border:1px solid #e8c25a;border-radius:4px;font-size:9px;color:#e8c25a}
+.holdings-view{display:inline-flex;align-self:flex-start;gap:4px;margin-bottom:8px}
+.holdings-view button{min-height:32px;padding:4px 18px;font-size:12px}
+.holdings-view button[aria-pressed=true]{background:#283e34;color:var(--accent);border-color:#496454}
+.holdings-view[hidden],.holdings-map[hidden],.stock-list[hidden]{display:none}
+.holdings-map{flex:1;min-height:0;overflow:auto}
+.map-svg{display:block;width:100%;max-width:560px;margin:0 auto}
+.map-svg text{fill:var(--muted);font-size:10px}
+.map-svg text.map-name{fill:var(--text);font-size:11px}.map-svg text.map-gap{font-size:9px}.map-svg text.map-gain{fill:#5fd08a}.map-svg text.map-loss{fill:var(--red)}
+.map-svg text{paint-order:stroke;stroke:var(--panel);stroke-width:3px}
+.map-mid{stroke:#4a5356;fill:none}.map-average{stroke:var(--accent);fill:none}
+.map-row{cursor:pointer}.map-hit{fill:transparent}.map-row:hover .map-hit,.map-row:focus-visible .map-hit{fill:#ffffff12}.map-row:focus{outline:none}
+.ring-dialog{width:min(420px,calc(100vw - 32px))}
+.ring-big{display:block;width:100%;max-width:340px;margin:0 auto}.ring-big>text{fill:var(--text);font-size:11px}
+.ring-when{margin:4px 0 0;text-align:center;font-weight:700}.ring-price{margin:0;text-align:center}
+.ring-controls{display:flex;align-items:center;gap:8px;margin:8px 0}.ring-controls input{flex:1;min-width:0;padding:0}.ring-controls[hidden],.ring-strip[hidden]{display:none}
+.ring-strip{display:flex;gap:2px;overflow-x:auto}
+.ring-step{display:flex;flex:1;flex-direction:column;align-items:center;min-height:0;padding:2px;background:none;border:0;font-size:9px;color:var(--muted);opacity:.45}
+.ring-step[aria-pressed=true]{opacity:1;color:var(--text)}
+.ring-part{padding:8px 0;border-top:1px solid var(--line)}.ring-part p{margin:0}.ring-part summary{cursor:pointer;list-style-position:outside;margin-left:14px}.ring-part>:not(summary){margin-left:14px}.ring-part>p.fine{margin-top:6px}
+.ring-facts{display:grid;grid-template-columns:auto auto;gap:2px 10px;margin:6px 0 0;font-size:12px}.ring-facts dt{color:var(--muted)}.ring-facts dd{margin:0;text-align:right}
+.ring-name{cursor:pointer}
+.ring-plan-row{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;margin-top:8px}.ring-plan button{min-height:0;padding:4px 12px}.ring-plan button[aria-pressed=true]{border-color:var(--text);font-weight:700}.ring-plan p{margin:4px 0;text-align:center}
+.ring-notes{border-top:1px solid var(--line);margin-top:8px}.ring-note{padding:6px 0}.ring-note p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.ring-note button{margin-left:8px;min-height:0;padding:1px 8px;font-size:11px}.ring-notes textarea{display:block;width:100%;box-sizing:border-box;font:inherit}.ring-all{display:block;margin:6px 0}.ring-all input{width:auto}
+.ring-word.ring-good{color:#5fd08a}.ring-word.ring-mid{color:#e8c25a}.ring-word.ring-weak{color:var(--red)}.ring-word.ring-na{color:var(--muted)}
+@media(max-width:700px){.holdings-map{flex:none;overflow:visible}.ring-dialog{width:100vw}}

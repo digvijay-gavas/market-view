@@ -218,3 +218,9 @@ Git under the private collector home. Collection does not submit buy/sell orders
 - **Detail card**: price chart with high and low on the axis and a day readout on hover or touch; BM target, current and gap on one line; account table, then dividend payouts at the bottom.
 
 Satellite groups: a `portfolio_subgroups.json` in the `market-data` folder, `{"Group name": ["SYMBOL", …]}`, replaces Core / Satellite with one planet per group (ARC-0005). The collector copies it after the daily capture (`node automation/cli.mjs core` does it at once). `NSE` means National Stock Exchange of India, listed on BSE. Holdings in no group are shown as "Not grouped".
+
+## Business analysis
+When `market-view-data/_market-view-analysis.json` exists, each holding shows a ring for how its business
+is doing, with its own card over past quarters and a map beside the list (ARC-0007). Each part opens to show its figures and rule.
+Notes written there are saved to `_market-view-comments.json` when the login may write to Drive. No
+program writes the analysis file yet. To try it with invented data: `npm run test:preview`, then open `http://127.0.0.1:5175/?analysis=1`.
