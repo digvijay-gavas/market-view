@@ -1135,7 +1135,8 @@ $('unlock').addEventListener('click',unlockApp);document.addEventListener('keydo
 drawPin();
 // Straight on to Google after unlocking, when this device has signed in before. The unlock tap lets
 // the popup open; if the browser still blocks it, the Google button is there.
-function signInNow(){if(!token&&signedInBefore()&&window.google?.accounts?.oauth2)$('connect').click();}
+// Only straight after a tap: without one a browser blocks Google's popup, so the button waits instead.
+function signInNow(){if(!token&&signedInBefore()&&navigator.userActivation?.isActive!==false&&window.google?.accounts?.oauth2)$('connect').click();}
 // Lock: the PIN or fingerprint is needed again. The tab's Google session stays for after.
 $('lock-app').addEventListener('click',()=>{forgetUnlock();try{sessionStorage.setItem('marketView.locked','1');}catch{}location.reload();});
 const rememberedClient=oauthConfig?restoreUnlock():null;
