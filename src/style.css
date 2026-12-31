@@ -121,10 +121,6 @@
 .cache-state{flex:none;margin:0;font-size:11px;line-height:16px;color:var(--accent)}.cache-option{display:flex!important;align-items:center;gap:9px;font-size:13px!important}.cache-option input{width:18px;min-height:18px;accent-color:var(--accent)}
 @media(max-width:700px){
  .cache-state{font-size:10px;line-height:14px}.holding-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-bottom:10px}.holding-filters button{padding:6px 2px;font-size:10px;min-height:42px;white-space:normal}
- .stock-list{scrollbar-gutter:auto}.stock-list table,.stock-list tbody{display:block;width:100%}.stock-list thead{display:none}.stock-list .holding-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 6px;border:1px solid var(--line);border-radius:9px;padding:12px;margin-bottom:10px}
- .stock-list .holding-row td{display:block;min-width:0;padding:0;border:0;white-space:normal;text-align:left;font-size:13px;overflow-wrap:anywhere}.stock-list .holding-row .holding-name{grid-column:1/-1}.stock-list .holding-name strong{font-size:14px}.stock-list .holding-name small{font-size:10px;margin-top:4px}
- .holding-row td:not(:first-child)::before{content:attr(data-label);display:block;color:var(--muted);font-size:9px;margin-bottom:4px}.stock-list .holding-row td:nth-child(3),.stock-list .holding-row td:nth-child(6){display:none}
- .stock-list .holding-row td:nth-child(7){grid-column:span 2}
   #bm-note{max-height:42px;font-size:9px}#table-note{font-size:9px;line-height:12px}.positions>.section-head{flex-wrap:wrap}.positions .section-head input{width:100%;max-width:100%}
 }
 
@@ -454,8 +450,6 @@ body:has(.login:not([hidden])) .status.error{text-align:center}
 .initial-loading body:has(#dashboard[hidden]) main::before{content:'';display:block;width:132px;height:132px;margin:28vh auto 32px;background:url(icon-192.png) center/contain no-repeat}
 .initial-loading body:has(#dashboard[hidden]) .load-progress{max-width:220px;margin:0 auto}
 .brand img{display:block;border-radius:9px}
-/* Lock floats within reach of the thumb. */
-#lock-app{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:6;width:52px;height:52px;margin:0;display:flex;align-items:center;justify-content:center;border-radius:50%;border:1px solid var(--accent);color:var(--accent);background:#1b2224;box-shadow:0 4px 14px #0009}
 .view-panel{padding-bottom:76px}
 /* Front page (VB-026): a ring, one signal line, small tiles and the chart. */
 #view-overview .home{display:flex;flex-direction:column;align-items:center;gap:10px;margin:0}
@@ -477,7 +471,7 @@ body:has(.login:not([hidden])) .status.error{text-align:center}
  .view-tabs{position:fixed;left:0;right:0;bottom:0;z-index:5;gap:0;margin:0;padding:6px 0 calc(6px + env(safe-area-inset-bottom));background:#171b1d;border-bottom:0;border-top:1px solid var(--line)}
  .view-tabs button{display:flex;flex-direction:column;align-items:center;gap:2px;flex:1;min-height:44px;padding:2px 0;font-size:10px}.view-tabs button svg{display:block}.view-tabs button[aria-selected=true]{background:transparent;border-color:transparent}
  .view-tabs .tab-dot{position:absolute;margin-left:22px}
- .app-loaded main{padding-bottom:76px}#lock-app{bottom:calc(74px + env(safe-area-inset-bottom))}
+ .app-loaded main{padding-bottom:76px}
 }
 #history-range:empty{display:none}
 /* The chart first; its switches around it and the comparisons as chips below. */
@@ -504,3 +498,57 @@ body:has(.login:not([hidden])) .status.error{text-align:center}
 .history-card #history-metric button,.history-card #history-range button{min-height:24px;height:24px;padding:0 8px;font-size:11px}
 .history-card #history-metric,.history-card #history-range{padding:2px}
 @media(max-width:700px){#view-overview .history-card{padding:10px}}
+/* Holdings (VB-027): filters and list/map on one line, then three lines a holding. */
+.holding-bar{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.holding-bar .holding-filters{display:flex;flex:1;min-width:0;flex-wrap:nowrap;gap:5px;margin:0;overflow-x:auto;scrollbar-width:none}
+.holding-bar .holding-filters button{flex:none;min-height:30px;padding:3px 9px;border-radius:15px;border-color:var(--line);background:transparent;font-size:12px;white-space:nowrap;color:var(--muted)}
+.holding-bar .holding-filters button[aria-pressed=true]{background:#24302c;color:var(--accent);border-color:#3d5a4e}
+.holding-bar .holdings-view{display:flex;align-self:center;flex:none;gap:0;margin:0;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.holding-bar .holdings-view[hidden]{display:none}
+.holding-bar .holdings-view button{display:flex;min-height:30px;padding:5px 8px;border:0;border-radius:0;background:transparent;color:var(--muted)}
+.holding-bar .holdings-view button[aria-pressed=true]{background:#24302c;color:var(--accent)}
+#search{display:none}.searching #search{display:block;width:100%;margin-bottom:8px}
+#positions{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));column-gap:14px}
+.holding-row{display:flex;gap:10px;align-items:flex-start;padding:9px 2px;border-top:1px solid var(--line);min-width:0}
+.holding-row:hover{background:#ffffff05}
+.holding-ring{width:38px;flex:none}.holding-ring .ring-button{padding:0}.holding-ring .ring-svg{width:38px;height:38px}.holding-ring .ring-flag{display:none}
+.holding-row .holding-name{flex:1;min-width:0}.holding-row .holding-name>small{display:block;font-size:11px}
+.holding-line{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}
+.holding-row .holding-title{min-width:0;gap:2px 6px}.holding-title strong{font-size:14px;font-weight:600}
+.holding-row .bm-badge,.holding-row .ring-flag{margin:0;padding:0 4px;font-size:10px}
+.holding-value{font-size:14px;white-space:nowrap}
+.holding-money{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}.holding-money .gain{color:#5fd08a}.holding-money .loss{color:var(--red)}
+.holding-foot{margin-top:4px}
+.holding-weight{display:flex;flex:1;min-width:0;align-items:center;gap:6px}.holding-weight .hbar{flex:1;min-width:0;height:5px;margin:0}.holding-weight .hbar-cost{top:-3px!important;bottom:-3px!important}
+.holding-weight small,.holding-foot .trend-cell small{font-size:11px;color:var(--muted);white-space:nowrap}
+.holding-foot .trend-cell{display:flex;flex:none;align-items:center;gap:4px;min-width:0;width:82px}.holding-foot .trend-svg{width:46px;height:20px}.holding-foot .trend-cell small{display:block;margin:0;color:#9085e9}
+.holding-foot .day-cell{display:flex;flex:none;justify-content:center;width:56px;min-width:0}.holding-foot .day-cell .daybar{width:56px;min-width:0;height:10px}.holding-foot .day-cell small{display:none}
+.holding-foot .day-cell>span.fine{width:56px;height:9px;overflow:hidden;font-size:0;border:1px dashed var(--line);border-radius:4px}
+.holding-row.missing .holding-name,.holding-row.missing .holding-ring{opacity:.6}
+.holding-empty{padding:14px 2px}
+@media(max-width:700px){
+ #positions{display:block}
+ .app-loaded:not(.show-details) .status-row:not(:has(.error)){margin:0}
+ .app-loaded footer{display:none}
+ .app-loaded .positions,.positions{padding:0;border:0;background:transparent}
+ .searching #search{position:fixed;left:12px;right:80px;width:auto;bottom:calc(76px + env(safe-area-inset-bottom));z-index:6;height:44px;margin:0;border-radius:22px;border-color:#3d5a4e;background:#191d1f;box-shadow:0 4px 14px #0009}
+}
+/* The floating bubble: one action on it, or several fanned out. */
+.bubble{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:6;width:52px;height:52px}
+.bubble[hidden]{display:none}
+.bubble button{display:flex;align-items:center;justify-content:center;width:52px;height:52px;min-height:0;margin:0;padding:0;border-radius:50%;border:1px solid var(--accent);color:var(--accent);background:#1b2224;box-shadow:0 4px 14px #0009;touch-action:none;user-select:none;-webkit-user-select:none}
+.bubble button[hidden]{display:none}.bubble svg{pointer-events:none}
+.bubble-main{position:relative;z-index:2}
+.bubble-main svg{display:none}.bubble .i-more{display:block}
+.bubble[data-single=lock] .i-more,.bubble[data-single=search] .i-more,.bubble.open .i-more{display:none}
+.bubble[data-single=lock] .i-lock,.bubble[data-single=search] .i-search,.bubble.open .i-close{display:block}
+.bubble .bubble-item{position:absolute;left:0;top:0;z-index:1;opacity:0;visibility:hidden;transition:transform .18s,opacity .18s,visibility .18s}
+.bubble.open .bubble-item{opacity:1;visibility:visible}
+.bubble.open .bubble-search{transform:translateY(-76px)}.bubble.open .bubble-lock{transform:translateX(-76px)}
+.bubble .bubble-item.hot{background:var(--accent);color:#0d1a15}
+.bubble-item em{position:absolute;font-style:normal;font-size:12px;white-space:nowrap;padding:2px 8px;border:1px solid var(--line);border-radius:6px;background:#191d1f;color:var(--text);pointer-events:none}
+.bubble-search em{right:58px}.bubble-lock em{bottom:58px}
+.bubble-scrim{position:fixed;inset:0;background:#0007;display:none}.bubble.open .bubble-scrim{display:block}
+@media(prefers-reduced-motion:reduce){.bubble .bubble-item{transition:none}}
+/* Last, so it wins: on a phone the bubble sits above the bottom tabs. */
+@media(max-width:700px){.bubble{bottom:calc(68px + env(safe-area-inset-bottom))}}

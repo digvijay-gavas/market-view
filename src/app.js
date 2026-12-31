@@ -18,6 +18,7 @@ import {holdingPeriod,periodLabel,dayFromTrend,groupHoldings,matchCore,validCore
 import {GROUPS_FILE,validGroups,matchGroups,planetName} from './groups.js';
 import {PortfolioCache,samePortfolio} from './cache.js';
 import {shortMoney,split,ringArcs,todayMove} from './home.js';
+import {bubbleActions,setupBubble} from './bubble.js';
 import {buildPortfolio,numeric} from './model.js';
 import {DriveReader,folderId,mapLimit} from './drive.js';
 import {VisitTracker,UsageLog,summarize,duration,deviceKind,VIEW_NAMES,FEATURE_NAMES} from './usage.js';
@@ -157,9 +158,9 @@ function clearData() {
   for(const id of ['source-pages','warning-pages','history-chart'])$(id).replaceChildren();history=null;historyRoot=null;trends=null;groupList=null;analysis=null;comments=null;analysisStatus=null;signalDoc=null;$('bell').hidden=true;$('bell-dialog').close();$('analysis-state').textContent='—';$('holdings-map').replaceChildren();$('ring-dialog').close();
   $('back-portfolio').hidden=true;
   for(const id of ['positions','stats','allocation','largest','provenance','warnings','folder-results'])$(id).replaceChildren();
-  $('account-options').replaceChildren();$('account-panel').hidden=true;$('account-button').setAttribute('aria-expanded','false');$('account-button').textContent='Accounts: All accounts ▾';$('account-chip').hidden=true;$('menu-dashboard').hidden=true;$('folder-id').value='';$('search').value='';$('freshness').textContent='';$('store-name').textContent='Portfolio';
+  $('account-options').replaceChildren();$('account-panel').hidden=true;$('account-button').setAttribute('aria-expanded','false');$('account-button').textContent='Accounts: All accounts ▾';$('account-chip').hidden=true;$('menu-dashboard').hidden=true;$('folder-id').value='';$('search').value='';document.documentElement.classList.remove('searching');$('freshness').textContent='';$('store-name').textContent='Portfolio';
   $('bm-note').textContent='';
-  $('holdings-title').textContent='Holdings';$('table-note').textContent='';
+  $('holdings-title').textContent='Holdings';
   for(const id of ['refresh','load-folder','find-folders'])$(id).disabled=false;
 }
 function disconnect(message='Disconnected. Portfolio data has been cleared.') {
@@ -459,41 +460,52 @@ function renderPositions(){
  if(!store)return;const p=current(),query=$('search').value;
  const rows=bmRows(p,bmFilter,query);$('positions').replaceChildren();
  const pending=p.accounts.length?(p.bm.pending||[]).length:0,removed=p.positions.filter(r=>r.bmState==='removed').length,missing=(p.bm.pending||[]).filter(r=>r.bmState==='missing').length;
- for(const [filter,label,count]of [['all','All holdings',p.positions.length],['bm','BM',p.bm.matched+pending||0],['missing','Not held',p.accounts.length?missing:0],['removed','Removed',removed]]){
+ for(const [filter,label,count]of [['all','All',p.positions.length],['bm','BM',p.bm.matched+pending||0],['missing','Not held',p.accounts.length?missing:0],['removed','Removed',removed]]){
   const b=$('filter-'+filter);b.textContent=label+' '+count;b.setAttribute('aria-pressed',String(bmFilter===filter));
  }
- const labels=['Quantity','Invested','Value','Unrealised','Return','Portfolio %','200 DMA','Today'];
  const dayMax=Math.min(10,Math.max(3,...rows.filter(r=>!r.placeholder).map(r=>Math.abs(dayInfo(r)?.pct??0))));
  const total=p.value,bmValue=p.positions.filter(r=>r.bmState==='member'&&numeric(r.value)).reduce((a,r)=>a+r.value,0)||null;
  const target=r=>bmTargetShare(r.bmTarget,bmValue,total);
  const scale=Math.max(...[...p.positions,...rows].map(r=>Math.max(numeric(r.value)?r.value:0,numeric(r.cost)?r.cost:0)/(numeric(total)&&total>0?total:1)*100),...rows.map(r=>target(r)||0))*1.06;
+ // Three lines a row (VB-027): name and value, what was put in and its return, then weight,
+ // the 200-day chart and today's move as a bar. Exact figures are in the tap card.
  for(const r of rows){
-  const tr=document.createElement('tr');tr.className='holding-row '+r.bmState;
-  tr.tabIndex=0;tr.setAttribute('aria-haspopup','dialog');
-  const name=text('td','','holding-name'),title=text('div','','holding-title');title.append(text('strong',r.name));
+  const tr=document.createElement('div');tr.className='holding-row '+r.bmState;
+  tr.tabIndex=0;tr.setAttribute('role','button');tr.setAttribute('aria-haspopup','dialog');
+  const slot=text('div','','holding-ring'),name=text('div','','holding-name'),title=text('div','','holding-title');title.append(text('strong',r.name));
   if(r.bmState!=='other'){
-   const label={member:'BM',missing:'Not held',unresolved:'Match unclear',removed:'Removed from BM'}[r.bmState];
+   const label={member:'BM',missing:'Not held',unresolved:'Match unclear',removed:'Removed'}[r.bmState];
    title.append(text('span',label,'bm-badge '+r.bmState));
   }
   const entries=analysis?.stocks.get(r.key);
-  if(entries){name.classList.add('has-ring');name.append(ringButton(entries.at(-1),priceGap(r),r.name,from=>openRing(r,from),planMark(r)));}
-  name.append(title,text('small',r.bmState==='unresolved'?'Needs an exact instrument match':r.placeholder?'Not held in selected accounts':r.accounts.join(' · '),'fine'));
+  if(entries){
+   slot.append(ringButton(entries.at(-1),priceGap(r),r.name,from=>openRing(r,from),planMark(r)));
+   if(entries.at(-1).flag)title.append(text('span',entries.at(-1).flag,'ring-flag'));
+  }
+  const first=text('div','','holding-line');first.append(title);
+  if(!r.placeholder)first.append(text('strong',shortMoney(r.value),'holding-value'));
+  name.append(first);
+  if(!r.placeholder){
+   const second=text('div','','holding-line holding-money'),tone=r.pnl<0?'loss':'gain';
+   second.append(text('span',number(r.quantity)+' qty · in '+shortMoney(r.cost)),text('span',(r.pnl>0?'+':'')+shortMoney(r.pnl)+' · '+(numeric(r.returnPct)?(r.returnPct>=0?'+':'')+r.returnPct.toFixed(1)+'%':'—'),tone));
+   const third=text('div','','holding-line holding-foot'),weight=text('span','','holding-weight'),trend=text('span','','trend-cell'),dayCell=text('span','','day-cell');
+   weightBar(weight,r,total,scale,target(r));weight.append(text('small',numeric(r.weight)?r.weight.toFixed(1)+'%':'—'));
+   trendChart(trend,r);dayBar(dayCell,dayInfo(r),dayMax);
+   third.append(weight,trend,dayCell);name.append(second,third);
+  }
+  if(r.bmState==='unresolved'||r.placeholder)name.append(text('small',r.bmState==='unresolved'?'Needs an exact instrument match':'Not held in selected accounts','fine'));
   if(r.removedSince)name.append(text('small','Absent from BM since '+r.removedSince.slice(0,10),'fine'));
-  tr.append(name);
-  const values=[number(r.quantity),r.placeholder?'—':money(r.cost),r.placeholder?'—':money(r.value),r.placeholder?'—':money(r.pnl),pct(r.returnPct),numeric(r.weight)?r.weight.toFixed(1)+'%':'—'];
-  for(const [i,v]of values.entries()){const cell=text('td',v,i===3||i===4?(r.pnl<0?'loss':'gain'):'');cell.dataset.label=labels[i];if(i===5)weightBar(cell,r,total,scale,target(r));tr.append(cell);}
-  const trend=text('td','','trend-cell');trend.dataset.label=labels[6];if(!r.placeholder)trendChart(trend,r);tr.append(trend);
-  const dayCell=text('td','','day-cell');dayCell.dataset.label=labels[7];if(!r.placeholder)dayBar(dayCell,dayInfo(r),dayMax);tr.append(dayCell);
+  tr.append(slot,name);
   const show=()=>{used('holding',r.name);openHolding=r.key;holdingReturn=tr;fillHoldingDialog(r,p,total,target(r));const d=$('holding-dialog');if(!d.open)d.showModal();};
   tr.addEventListener('click',show);tr.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();show();}});
   $('positions').append(tr);
   // Live prices re-render the table: keep an open detail card in step with it.
   if(openHolding===r.key&&$('holding-dialog').open)fillHoldingDialog(r,p,total,target(r));
  }
- if(!rows.length){const tr=document.createElement('tr'),td=text('td',!p.accounts.length?'Choose one or more accounts.':bmFilter==='removed'&&!p.bm.historyAvailable?'Removal history unavailable. Publish an older BM capture to identify removed holdings.':'No matching entries.');td.colSpan=9;tr.append(td);$('positions').append(tr);}
+ if(!rows.length){const empty=text('p',!p.accounts.length?'Choose one or more accounts.':bmFilter==='removed'&&!p.bm.historyAvailable?'Removal history unavailable. Publish an older BM capture to identify removed holdings.':'No matching entries.','fine holding-empty');$('positions').append(empty);}
  $('holdings-title').textContent=bmFilter==='all'?'Holdings · '+p.positions.length:'BM · '+rows.length;
+ $('bm-note').hidden=bmFilter==='all';
  $('bm-note').textContent=p.bm.available?`BM rebalance ${p.bm.asOf||'unknown'} · saved ${stamp(p.bm.capturedAt)}. Faint white line: the BM target as a share of the whole portfolio. ${p.bm.historyAvailable?'Removed badges use saved membership history.':'No older BM capture: removals cannot be identified.'}`:p.bm.reason;
- $('table-note').textContent=`${rows.length} entries · Click a holding for details. Not-held placeholders never affect portfolio totals.`;
  renderMap(rows);
 }
 // The business analysis: a ring on each row, its own card, and the named map of the same rows.
@@ -637,10 +649,10 @@ function trendSvg(t,width,height){
 }
 // Mini chart: ~6 months of daily closes with the 200-day moving average; % = price vs. that average.
 function trendChart(cell,r){
- const t=trends?.stocks.get(r.key);if(!t){cell.append(text('span',trends?'No price history':'—','fine'));return;}
+ const t=trends?.stocks.get(r.key);if(!t){cell.title=trends?'No price history':'';cell.append(text('span','—','fine'));return;}
  const price=numeric(r.value)&&r.quantity>0?r.value/r.quantity:null,gap=dmaGap(t,price),last=t.points.at(-1);
  cell.title=`${r.name}: closes ${t.points[0][0]} to ${last[0]}${numeric(last[2])?' · 200 DMA ₹'+last[2].toFixed(2):' · not enough days for a 200 DMA'}`;
- cell.append(trendSvg(t,96,28),text('small',numeric(gap)?(gap>=0?'+':'')+gap.toFixed(1)+'% vs 200D':'200D n/a',numeric(gap)?(gap<0?'loss':'gain'):'fine'));
+ cell.append(trendSvg(t,46,20),text('small',numeric(gap)?(gap>=0?'+':'')+gap.toFixed(0)+'%':'—',numeric(gap)?'':'fine'));
 }
 // XIRR is per year, so it needs the time behind it: a timeline of the purchase lots (flat marks sized by
 // cost) with the cost-weighted average date, and the actual gain so far next to the annualised figure.
@@ -761,6 +773,7 @@ function showView(view,focus=false){
   document.getElementById(button.getAttribute('aria-controls')).hidden=!selected;
   if(selected&&focus)button.focus();
  }
+ refreshBubble();
 }
 const viewButtons=[...document.querySelectorAll('.view-tabs [role="tab"]')];
 for(const [index,button]of viewButtons.entries()){
@@ -1122,7 +1135,7 @@ function initializePortfolio(){
 }
 function unlocked(clientId){
  $('client-id').value=clientId;$('client-id').readOnly=true;$('client-configuration').hidden=true;
- $('unlock-panel').hidden=true;$('connect-panel').hidden=false;$('lock-app').hidden=!oauthConfig;try{sessionStorage.removeItem('marketView.locked');}catch{}initializePortfolio();offerPasskey();
+ $('unlock-panel').hidden=true;$('connect-panel').hidden=false;canLock=Boolean(oauthConfig);try{sessionStorage.removeItem('marketView.locked');}catch{}initializePortfolio();offerPasskey();refreshBubble();
 }
 async function unlockApp(){
  if($('unlock').disabled)return;
@@ -1154,7 +1167,16 @@ drawPin();
 // Only straight after a tap: without one a browser blocks Google's popup, so the button waits instead.
 function signInNow(){if(!token&&signedInBefore()&&navigator.userActivation?.isActive!==false&&window.google?.accounts?.oauth2)$('connect').click();}
 // Lock: the PIN or fingerprint is needed again. The tab's Google session stays for after.
-$('lock-app').addEventListener('click',()=>{forgetUnlock();try{sessionStorage.setItem('marketView.locked','1');}catch{}location.reload();});
+function lockApp(){forgetUnlock();try{sessionStorage.setItem('marketView.locked','1');}catch{}location.reload();}
+// The floating bubble (VB-027): Lock everywhere, Search as well on Holdings.
+let canLock=false;
+const bubble=setupBubble($('bubble'),id=>{
+ if(id==='lock')return lockApp();
+ document.documentElement.classList.add('searching');$('search').focus();
+});
+function refreshBubble(){bubble.set(bubbleActions(activeView,{canLock,ready:!$('dashboard').hidden}));}
+new MutationObserver(refreshBubble).observe($('dashboard'),{attributes:true,attributeFilter:['hidden']});
+$('search').addEventListener('blur',()=>{if(!$('search').value)document.documentElement.classList.remove('searching');});
 const rememberedClient=oauthConfig?restoreUnlock():null;
 // With a passkey, a new tab asks for the fingerprint even within the day: it brings the Google session back.
 if(rememberedClient&&(!hasPasskey()||restoreSession(rememberedClient)))unlocked(rememberedClient);
