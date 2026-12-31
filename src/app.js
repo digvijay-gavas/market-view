@@ -17,6 +17,7 @@ import {ringButton,fillRingCard,drawMap} from './analysis-view.js';
 import {holdingPeriod,periodLabel,dayFromTrend,groupHoldings,matchCore,validCore,CORE_FILE} from './holding-detail.js';
 import {GROUPS_FILE,validGroups,matchGroups,planetName} from './groups.js';
 import {PortfolioCache,samePortfolio} from './cache.js';
+import {shortMoney,split,ringArcs,todayMove} from './home.js';
 import {buildPortfolio,numeric} from './model.js';
 import {DriveReader,folderId,mapLimit} from './drive.js';
 import {VisitTracker,UsageLog,summarize,duration,deviceKind,VIEW_NAMES,FEATURE_NAMES} from './usage.js';
@@ -138,6 +139,7 @@ function renderAgo(){
  $('live-status').textContent=parts.join(' · ');$('live-status').classList.toggle('error',Boolean(live.error)||none.length>0);
  const src=document.getElementById('live-sources');if(src)src.textContent=live.lastLog?Object.entries(live.lastLog.bySource).map(([k,n])=>n+' from '+({yahoo:'Yahoo Finance',groww:'Groww'}[k]||k)).concat(missed.length?[(missed.length-none.length)+' from PC saved prices'+(none.length?', '+none.length+' without a price ('+none.join(', ')+')':'')]:[]).join(' · ')+' — '+stamp(live.lastLog.at):'Not fetched in this visit.';
  updateStatusDot();
+ renderAge();
  $('live-status').title=[t.prices&&'Prices: '+stamp(t.prices)+(t.livePrices?' (live overlay, not saved)':''),t.positions&&'Positions: '+stamp(t.positions),live.lastLog&&'Last live fetch: '+(Object.entries(live.lastLog.bySource).map(([k,n])=>k+' '+n).join(', ')||'none')+(live.lastLog.failed.length?', saved '+live.lastLog.failed.length:'')].filter(Boolean).join('\n');
 }
 function renderLive(){
@@ -149,7 +151,7 @@ function renderLive(){
 function clearData() {
   $('load-progress').hidden=true;document.documentElement.classList.remove('initial-loading');
   bmFilter='all';cloudCache=null;cacheSavedAt=null;cacheMessage='';$('cache-state').textContent='—';$('status').hidden=false;
-  generation++;selectionRoot=null;selectedAccounts=null;controller?.abort();controller=null;reader=null;store=null;selectedRoot=null;busy=false;live.clear();$('live-bar').hidden=true;$('topbar-pill').hidden=false;
+  generation++;selectionRoot=null;selectedAccounts=null;controller?.abort();controller=null;reader=null;store=null;selectedRoot=null;busy=false;live.clear();$('live-bar').hidden=true;$('age').hidden=true;$('account-quick').hidden=true;document.documentElement.classList.remove('show-details');$('topbar-pill').hidden=false;
   $('dashboard').hidden=true;$('folder-panel').hidden=true;
   document.documentElement.classList.remove('app-loaded');currentWarnings=[];sourcePage=warningPage=allocationPage=0;showView('overview');
   for(const id of ['source-pages','warning-pages','history-chart'])$(id).replaceChildren();history=null;historyRoot=null;trends=null;groupList=null;analysis=null;comments=null;analysisStatus=null;signalDoc=null;$('bell').hidden=true;$('bell-dialog').close();$('analysis-state').textContent='—';$('holdings-map').replaceChildren();$('ring-dialog').close();
@@ -336,7 +338,7 @@ async function loadHistory(force=false){
   const mv=await cloudCache.mvFolder(rootId),gf=mv&&(await cloudCache.list("trashed = false and '"+mv.id+"' in parents and name = '"+GROUPS_FILE+"'"))[0];
   groupList=gf?validGroups(await cloudCache.request('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(gf.id)+'?alt=media&supportsAllDrives=true')):null;
  }catch{groupList=null;}
- if(store?.root?.id===rootId){renderHistory();renderPositions();renderCoreSat(current());}
+ if(store?.root?.id===rootId){renderHistory();renderHome();renderPositions();renderCoreSat(current());}
 }
 const signedPct=v=>(v>0?'+':'')+v.toFixed(2)+'%';
 function renderHistory(){
@@ -387,7 +389,8 @@ function renderHistory(){
  };
  svg.addEventListener('pointermove',move);svg.addEventListener('pointerdown',move);svg.addEventListener('pointerleave',()=>{tip.hidden=true;for(const e of [cross,dot])e.setAttribute('visibility','hidden');});
  box.replaceChildren(svg,tip);
- $('history-note').textContent=historyMetric==='xirr'?'XIRR per day uses purchase lots bought by that day; holdings sold since have no lots and drop out.':"1.00× = break-even; below 1 is a loss, above 1 a gain. Each day values each account's latest capture at that day's closing price."+(lines.length?" Every comparison starts at your value on the range's first day; tick or untick a name to show or hide it.":'')+(shown.some(l=>l.id==='estate')?' Real estate: '+historyPlace+', '+shown.find(l=>l.id==='estate').source+'; dashed is an estimate.':'');
+  // The chart speaks for itself; only an estimate's source is worth a line.
+  $('history-note').textContent=shown.some(l=>l.id==='estate')?'Real estate: '+historyPlace+', '+shown.find(l=>l.id==='estate').source+'; dashed is an estimate.':'';
 }
 // The chart fills its box (the overview fits the screen), so redraw when the box changes size.
 let historySize='';new ResizeObserver(()=>{const b=$('history-chart'),k=Math.round(b.clientWidth/24)+'x'+Math.round(b.clientHeight/24);if(history&&k!==historySize){historySize=k;renderHistory();}}).observe($('history-chart'));
@@ -417,29 +420,40 @@ function render() {
   currentWarnings=warnings;
   updateStatusDot();$('status').hidden=!statusError&&!busy;
   renderHistory();
-  $('stats').replaceChildren();
-  const stats=[['CURRENT VALUE',money(p.value),''],['INVESTED',money(p.cost),'Cost of the captured holdings'],['OPEN HOLDINGS XIRR',numeric(p.xirr)?pct(p.xirr):'Unavailable',numeric(p.xirr)?(p.xirrExcluded?.length&&p.xirrCoverage?`Covers ${p.xirrCoverage.included} of ${p.xirrCoverage.total} holdings · see Data`:'Annualised · excludes sales/dividends'):p.xirrReason],['CASH EQUIVALENT',money(p.cashEquivalent),'LIQUIDCASE · '+(numeric(p.cashWeight)?p.cashWeight.toFixed(1)+'% of total':'weight unavailable')],['GOLD',money(p.goldValue),'GOLDCASE'],['DIVIDEND CREDITS',money(p.dividends),p.dividendAccounts.length?'Saved reports · separate from P&L':'No saved reports for these accounts']];
-  for(const [label,value,note]of stats){
-    const cash=label==='CASH EQUIVALENT',gold=label==='GOLD',c=text('section','',cash?'stat cash-stat':gold?'stat gold-stat':label==='CURRENT VALUE'?'stat value-stat':'stat');
-    c.append(text('p',label,'eyebrow'),text('strong',value,label==='UNREALISED P&L'?(p.pnl<0?'loss':'gain'):label==='OPEN HOLDINGS XIRR'&&numeric(p.xirr)?(p.xirr<0?'loss':'gain'):''));
-    if(label==='CURRENT VALUE'){
-      const detail=text('div','','value-return');
-      detail.append(text('span','Unrealised P&L','return-label'));
-      const amounts=text('span','',numeric(p.pnl)?(p.pnl<0?'return-amount loss':'return-amount gain'):'return-amount');
-      amounts.append(text('span',money(p.pnl)),text('span',numeric(p.returnPct)?`(${pct(p.returnPct)})`:'','return-percent'));
-      detail.append(amounts);c.append(detail);
-    }else if(cash||gold){
-      const weight=gold?p.goldWeight:p.cashWeight;
-      c.setAttribute('aria-label',gold?'GOLDCASE gold':'LIQUIDCASE cash equivalent');
-      const detail=text('p','','fine cash-detail');
-      detail.append(text('span',numeric(weight)?weight.toFixed(1)+'%':'—','cash-share'),text('span',numeric(weight)?'of portfolio':'share unavailable'));
-      c.append(detail);
-    }else c.append(text('p',note,'fine'));
-    $('stats').append(c);
-  }
+  renderHome();
   renderDetails();
   renderPositions();
 }
+function renderHome(){
+ if(!store)return;const p=current(),box=$('stats'),NS='http://www.w3.org/2000/svg';box.replaceChildren();
+ const el=(name,attrs,content)=>{const e=document.createElementNS(NS,name);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);if(content!=null)e.textContent=content;return e;};
+ const parts=split(p),length=2*Math.PI*84,svg=el('svg',{viewBox:'0 0 200 200',class:'home-ring',role:'img','aria-label':'Current value '+money(p.value)+(numeric(p.pnl)?', unrealised '+money(p.pnl):'')+parts.map(x=>', '+x.label+' '+(x.share*100).toFixed(0)+'%').join('')});
+ svg.append(el('circle',{cx:100,cy:100,r:84,class:'ring-track'}));
+ for(const arc of ringArcs(parts,length))svg.append(el('circle',{cx:100,cy:100,r:84,class:'ring-'+arc.id,'stroke-dasharray':arc.dash+' '+length,'stroke-dashoffset':arc.offset,transform:'rotate(-90 100 100)'}));
+ const tone=p.pnl<0?'ring-loss':'ring-gain';
+ svg.append(el('text',{x:100,y:96,class:'ring-value'},shortMoney(p.value)));
+ if(numeric(p.pnl))svg.append(el('text',{x:100,y:118,class:tone},(p.pnl<0?'▼ ':'▲ ')+shortMoney(Math.abs(p.pnl))),el('text',{x:100,y:136,class:tone+' ring-pct'},pct(p.returnPct)));
+ const key=text('div','','home-key');
+ for(const x of parts){const item=text('span','');item.append(text('i','','ring-'+x.id),text('span',x.label+' '+shortMoney(x.value)+' · '+(x.share*100).toFixed(0)+'%'));key.append(item);}
+ box.append(svg,key);
+ const live=liveSignals(),count=(kind,ok)=>live.filter(([,s])=>s.plan===kind&&(s.signal.ai?.agree===true)===ok).length;
+ const marks=[['▲ ',count('buy',true),' buy','sig-buy'],['▼ ',count('exit',true),' exit','sig-exit'],['△ ',live.filter(([,s])=>s.signal.ai?.agree!==true).length,' unconfirmed','sig-wait']].filter(m=>m[1]);
+ if(marks.length){const strip=text('button','','home-signals');strip.type='button';strip.append(...marks.map(([mark,n,word,cls])=>text('span',mark+n+word,cls)),text('span','›','sig-more'));strip.addEventListener('click',()=>$('bell').click());box.append(strip);}
+ const today=todayMove(p.positions,dayInfo),tiles=text('div','','home-tiles');
+ for(const [label,value,tone,shown] of [['Invested',shortMoney(p.cost),'',true],['XIRR',pct(p.xirr),p.xirr<0?'loss':'gain',numeric(p.xirr)],['Today',pct(today),today<0?'loss':'gain',numeric(today)],['Dividends',shortMoney(p.dividends),'',numeric(p.dividends)]]){
+  if(!shown)continue;const tile=text('div','','home-tile');tile.append(text('small',label),text('strong',value,tone));tiles.append(tile);
+ }
+ box.append(tiles);
+}
+// One dot and an age instead of two sentences; a tap shows them.
+function renderAge(){
+ const t=freshnessTimes(),age=$('age');age.hidden=!t.prices;if(!t.prices)return;
+ const old=Date.now()-Date.parse(t.positions||t.prices)>3*864e5||Date.now()-Date.parse(t.prices)>3*864e5;
+ age.classList.toggle('old',old||Boolean(live.error)||unpricedNow().length>0);
+ age.querySelector('span').textContent=ago(t.prices).replace(' ago','');age.title=$('live-status').title;
+}
+$('age').addEventListener('click',()=>$('age').setAttribute('aria-expanded',String(document.documentElement.classList.toggle('show-details'))));
+$('account-quick').addEventListener('click',event=>{event.stopPropagation();if($('app-menu').hidden)$('brand-button').click();if($('account-panel').hidden)$('account-button').click();});
 let openHolding=null,holdingReturn=null;
 function renderPositions(){
  if(!store)return;const p=current(),query=$('search').value;
@@ -515,6 +529,7 @@ const seenAt=()=>{try{return localStorage.getItem('marketView.signalsSeen')||'';
 const liveSignals=()=>[...signalDoc?.stocks||[]].filter(([slug,s])=>s.signal&&planFor(comments?.plans,slug)===s.plan);
 function showSignals(){
  $('bell').hidden=!signalDoc;
+ renderHome();
  $('bell-dot').hidden=!liveSignals().some(([,s])=>(s.signal.ai?.at||s.signal.since||'')>seenAt());
  if($('bell-dialog').open)drawBell();
  showAlertsSetting();
@@ -1030,6 +1045,7 @@ function renderAccountPicker(){
 function accountLabel(chosen){
  const text=selectedAccounts===null?'All accounts':chosen.length===0?'No accounts chosen':chosen.length===1?chosen[0]:chosen.length+' accounts';
  $('account-button').textContent='Accounts: '+text+' ▾';$('account-button').title=chosen.join(', ');
+ $('account-quick').hidden=!store||new Set(store.snapshots.map(s=>s.partition)).size<2;$('account-quick').textContent=text+' ▾';
  $('account-chip').hidden=selectedAccounts===null;$('account-chip').textContent='Showing '+text+(chosen.length>1&&selectedAccounts!==null?' ('+chosen.join(', ')+')':'');
  $('menu-dashboard').hidden=!store;
 }
