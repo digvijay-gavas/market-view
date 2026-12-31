@@ -165,12 +165,18 @@ function disconnect(message='Disconnected. Portfolio data has been cleared.') {
   refreshSchedule.stop();clearTimeout(expireTimer);portfolioCache?.clear();portfolioCache=null;clearSession();keepForPasskey(null);clearData();token=null;expiry=0;sessionRemembered=false;$('disconnect').hidden=true;$('connect-panel').hidden=false;$('connect').disabled=false;status(message);
 }
 // Disconnect by choice also asks Google which account next time.
-$('disconnect').addEventListener('click',()=>{closeAppMenu();forgetUnlock();signedInBefore(false);disconnect();});
+$('disconnect').addEventListener('click',()=>{closeAppMenu();forgetUnlock();signedInBefore(false);try{localStorage.removeItem(ACCOUNT_KEY);}catch{}disconnect();});
 // The logo opens a small menu (Disconnect lives there to keep the top bar compact).
 function closeAppMenu(){$('app-menu').hidden=true;$('brand-button').setAttribute('aria-expanded','false');}
 $('brand-button').addEventListener('click',event=>{event.stopPropagation();if($('disconnect').hidden){location.href='./';return;}const open=$('app-menu').hidden;$('app-menu').hidden=!open;$('brand-button').setAttribute('aria-expanded',String(open));if(open)[...$('app-menu').querySelectorAll('[role=menuitem]')].find(b=>b.offsetParent)?.focus();});
 document.addEventListener('click',event=>{if(!$('app-menu').hidden&&!event.target.closest('.app-menu'))closeAppMenu();});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('app-menu').hidden){closeAppMenu();$('brand-button').focus();}});
+// The account used last on this device, so Google need not ask which one. Disconnect forgets it.
+const ACCOUNT_KEY='marketView.account';
+const lastAccount=()=>{try{return localStorage.getItem(ACCOUNT_KEY)||'';}catch{return '';}};
+async function rememberAccount(accessToken){
+ try{const reply=await fetch('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)',{headers:{Authorization:'Bearer '+accessToken}});const email=(await reply.json())?.user?.emailAddress;if(email&&signedInBefore())localStorage.setItem(ACCOUNT_KEY,email);}catch{}
+}
 $('connect').addEventListener('click',()=>{
   // Every authorization is an account switch boundary. Clear old data before opening Google.
   disconnect('Opening Google account selection…');
@@ -178,13 +184,13 @@ $('connect').addEventListener('click',()=>{
   if(!/^[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$/.test(clientId))return status('Enter the public client ID of a Google Web application OAuth client.',true);
   if(!window.google?.accounts?.oauth2)return status('Google Identity Services did not load. Check your connection or browser content blocker, then try again.',true);
   $('connect').disabled=true;const attempt=generation;
-  const client=google.accounts.oauth2.initTokenClient({client_id:clientId,scope:READ_SCOPE+' '+CACHE_SCOPE,include_granted_scopes:false,
+  const client=google.accounts.oauth2.initTokenClient({client_id:clientId,scope:READ_SCOPE+' '+CACHE_SCOPE,include_granted_scopes:false,...(signedInBefore()&&lastAccount()?{login_hint:lastAccount()}:{}),
     callback:response=>{
       if(attempt!==generation)return;
       $('connect').disabled=false;
       if(response.error||!response.access_token)return status('Google authorization was not completed. Try connecting again.',true);
       if(!google.accounts.oauth2.hasGrantedAllScopes(response,READ_SCOPE)&&!google.accounts.oauth2.hasGrantedAllScopes(response,CACHE_SCOPE))return status('Drive read-only permission is required to read the existing store.',true);
-      activateSession({clientId,accessToken:response.access_token,expiresAt:Date.now()+Number(response.expires_in||3600)*1000,rootId:'',sharedCacheWriter:google.accounts.oauth2.hasGrantedAllScopes(response,CACHE_SCOPE)});freshSignIn=true;signedInBefore(true);offerPasskey();
+      activateSession({clientId,accessToken:response.access_token,expiresAt:Date.now()+Number(response.expires_in||3600)*1000,rootId:'',sharedCacheWriter:google.accounts.oauth2.hasGrantedAllScopes(response,CACHE_SCOPE)});freshSignIn=true;signedInBefore(true);rememberAccount(response.access_token);offerPasskey();
       status('Connected. Finding your Market data…');findFolders(true);
     },error_callback:()=>{if(attempt===generation){$('connect').disabled=false;status('The Google popup was closed or blocked. Allow popups and try again.',true);}}
   });

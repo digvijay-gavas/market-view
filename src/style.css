@@ -449,3 +449,7 @@ body:has(.login:not([hidden])) .status.error{text-align:center}
 /* On a phone the keypad, fingerprint and Google button sit where the thumb is. */
 @media(max-width:700px){.card.login:not([hidden]){position:fixed;left:0;right:0;bottom:0;z-index:5;max-width:none;margin:0;max-height:100dvh;overflow:auto;border-radius:20px 20px 0 0;padding-bottom:calc(18px + env(safe-area-inset-bottom))}}
 #connect.google:hover{background:#fff;color:#1f1f1f;border-color:#fff}
+/* Loading the first dashboard: the icon and the bar. */
+.initial-loading body :is(.topbar,.intro,footer,.live-status,.status:not(.error),.load-progress label){display:none}
+.initial-loading body main::before{content:'';display:block;width:132px;height:132px;margin:28vh auto 32px;background:url(icon-192.png) center/contain no-repeat}
+.initial-loading body .load-progress{max-width:220px;margin:0 auto}
