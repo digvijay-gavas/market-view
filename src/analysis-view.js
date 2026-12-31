@@ -68,7 +68,7 @@ export function fillRingCard({head,body},{name,entries,gap,notes}){
  const picks=steps.map((s,i)=>{const b=el('button','','ring-step');b.type='button';b.append(ringIcon(s.entry.parts,s.gap),el('span',s.short));b.addEventListener('click',()=>{stop();at=i;paint();});strip.append(b);return b;});
  function paint(){
   const now=steps[at],before=steps[at-1];
-  paintRing(ring,now.entry.parts,now.gap,markAt(at));when.textContent=now.label+(now.entry.judgedAt?' · analysed '+daysAgo(now.entry.judgedAt):'');
+  paintRing(ring,now.entry.parts,now.gap,markAt(at));when.textContent=now.label+(now.entry.filledIn?' · filled in later':now.entry.judgedAt?' · analysed '+daysAgo(now.entry.judgedAt):'');
   price.textContent=num(now.gap)?'Price '+gapText(now.gap)+' against its 200-day average':'No 200-day average for the price';
   slider.value=at;play.textContent=timer?'❚❚ Pause':'▶ Play';play.hidden=steps.length<2;controls.hidden=strip.hidden=steps.length<2;
   picks.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===at)));

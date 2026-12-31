@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {lastQuarter,dueStocks,allowedUrl,sameCompany,checkQuarter,downloadPdf,analyseDue,STATUS_FILE} from '../automation/analyse.mjs';
-import {ANALYSIS_FILE,statusLine,validAnalysis} from '../src/analysis.js';
+import {ANALYSIS_FILE,statusLine,validAnalysis,quartersTo} from '../src/analysis.js';
 import {TRENDS_FILE} from '../src/trends.js';
 
 const now=new Date('2026-12-30T12:00:00Z');
@@ -9,7 +9,7 @@ const raw=(period,extra={})=>({period,sales:1000,otherIncome:20,totalIncome:1020
 
 test('the quarter that has ended, and what is due',()=>{
  assert.equal(lastQuarter(now),'2026-09');assert.equal(lastQuarter(new Date('2027-01-05T00:00:00Z')),'2026-12');
- const status={stocks:{b:{checkedAt:'2026-12-29T00:00:00Z'},c:{checkedAt:'2026-12-01T00:00:00Z'},d:{result:'not-a-company'}}};
+ const status={stocks:{b:{checkedAt:'2026-12-29T00:00:00Z'},c:{checkedAt:'2026-12-01T00:00:00Z'},d:{result:'not-a-company'},e:{history:true}}};
  assert.deepEqual(dueStocks(['a','b','c','d','e'],{stocks:new Map([['e',[{period:'2026-09',skillVersion:2}]]])},status,now),['a','c']);
 });
 test('only public https result links, never an exchange or Screener',()=>{
@@ -33,15 +33,17 @@ test('figures are kept only when the statement adds up, in crore',()=>{
 test('a due holding is read, judged, saved and recorded; a fund is not tried again',async()=>{
  const files={[TRENDS_FILE]:{stocks:{'example-works-ltd':{symbol:'EX'},'example-gold-etf':{symbol:'G'}}}};
  const store={rootId:'r',children:async()=>Object.keys(files).map(name=>({name})),readJSON:async f=>structuredClone(files[f.name]),jsonFile:async(name,_,doc)=>{files[name]=structuredClone(doc);}};
- const periods=['2024-09','2024-12','2025-03','2025-06','2025-09','2025-12','2026-03','2026-06','2026-09'],asked=[];
+ const periods=quartersTo('2026-09',13),asked=[];
  const ask=async({tools,content})=>{
   if(tools){const {company}=JSON.parse(content[0].text);asked.push(content[0].text);return company.includes('etf')?{isCompany:false}:{isCompany:true,lender:false,filings:[{url:'https://example.com/a.pdf'}],roce:[{period:'2026-03',value:20}],roe:[],promoters:[],notComparableBefore:''};}
+  if(content[0].type==='text'&&JSON.parse(content[0].text).quarters)return {quarters:[]};
   if(content[0].type==='document')return {companyName:'Example Works Limited',unit:'crore',quarters:periods.map(p=>raw(p)),notes:''};
   return {growth:{verdict:'weak',why:'Flat profit.'},real:{verdict:'good',why:'From the business.'},steady:{verdict:'weak',why:'Flat.'},returns:{verdict:'good',why:'High.'},owners:{verdict:'good',why:'x'}};
  };
  const out=await analyseDue(store,{ask,download:async()=>Buffer.from('%PDF-'),skill:'s',limit:5,now:()=>now});
- assert.equal(out.added,1);assert.equal(out.failed,0);
- const entry=validAnalysis(files[ANALYSIS_FILE]).stocks.get('example-works-ltd')[0];
+ assert.equal(out.added,6);assert.equal(out.failed,0);
+ const entry=validAnalysis(files[ANALYSIS_FILE]).stocks.get('example-works-ltd').at(-1);
+ assert.deepEqual(validAnalysis(files[ANALYSIS_FILE]).stocks.get('example-works-ltd').map(e=>[e.period,e.filledIn===true]),quartersTo('2026-09',6).map(p=>[p,p!=='2026-09']));
  assert.equal(entry.period,'2026-09');assert.equal(entry.parts.owners.verdict,'na');assert.equal(entry.judgedAt,now.toISOString());
  assert.equal(files[STATUS_FILE].stocks['example-gold-etf'].result,'not-a-company');assert.equal(files[STATUS_FILE].held,2);
  assert.deepEqual(Object.keys(JSON.parse(asked[0])),['company','symbol','today']);
@@ -49,7 +51,7 @@ test('a due holding is read, judged, saved and recorded; a fund is not tried aga
  assert.equal(statusLine(files[STATUS_FILE],1,2,new Date('2027-01-02T12:00:00Z')),'1 of 2 holdings analysed · last run 3 days ago: 0 added');
 });
 test('a missing quarter is not filled by an older one',async()=>{
- const {judgeQuarter,quartersTo}=await import('../src/analysis.js');
+ const {judgeQuarter}=await import('../src/analysis.js');
  assert.deepEqual(quartersTo('2026-03',3),['2025-09','2025-12','2026-03']);
  const quarters=quartersTo('2026-09',10).filter(p=>p!=='2026-03').map(period=>({period,sales:1000,otherIncome:20,profitBeforeTax:100,oneOff:0}));
  const {parts}=judgeQuarter({quarters},'2026-09');
