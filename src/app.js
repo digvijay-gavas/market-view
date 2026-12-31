@@ -11,6 +11,7 @@ import {decryptClientId,rememberUnlock,restoreUnlock,touchUnlock,forgetUnlock} f
 import {RefreshSchedule} from './refresh.js';
 import {ANALYSIS_FILE,STATUS_FILE,statusLine,stockLine,validAnalysis} from './analysis.js';
 import {COMMENTS_FILE,validComments,notesFor,addNote,removeNote,saveComments,saveDriveFile,setPlan,planFor} from './comments.js';
+import {hasPasskey,removePasskey,passkeySupported,createPasskey,openPasskey,savePasskey} from './passkey.js';
 import {SIGNALS_FILE,PUSH_FILE,SIGNAL_WORDS,validSignals,minutesAgo} from './signals.js';
 import {ringButton,fillRingCard,drawMap} from './analysis-view.js';
 import {holdingPeriod,periodLabel,dayFromTrend,groupHoldings,matchCore,validCore,CORE_FILE} from './holding-detail.js';
@@ -161,9 +162,10 @@ function clearData() {
 }
 function disconnect(message='Disconnected. Portfolio data has been cleared.') {
   saveVisit();visit=null;usageLog=null;usageDocs=null;usageMember=null;usageSaved='';renderUsage();
-  refreshSchedule.stop();clearTimeout(expireTimer);portfolioCache?.clear();portfolioCache=null;clearSession();clearData();token=null;expiry=0;sessionRemembered=false;$('disconnect').hidden=true;$('connect-panel').hidden=false;$('connect').disabled=false;status(message);
+  refreshSchedule.stop();clearTimeout(expireTimer);portfolioCache?.clear();portfolioCache=null;clearSession();keepForPasskey(null);clearData();token=null;expiry=0;sessionRemembered=false;$('disconnect').hidden=true;$('connect-panel').hidden=false;$('connect').disabled=false;status(message);
 }
-$('disconnect').addEventListener('click',()=>{closeAppMenu();forgetUnlock();disconnect();});
+// Disconnect by choice also asks Google which account next time.
+$('disconnect').addEventListener('click',()=>{closeAppMenu();forgetUnlock();signedInBefore(false);disconnect();});
 // The logo opens a small menu (Disconnect lives there to keep the top bar compact).
 function closeAppMenu(){$('app-menu').hidden=true;$('brand-button').setAttribute('aria-expanded','false');}
 $('brand-button').addEventListener('click',event=>{event.stopPropagation();if($('disconnect').hidden){location.href='./';return;}const open=$('app-menu').hidden;$('app-menu').hidden=!open;$('brand-button').setAttribute('aria-expanded',String(open));if(open)[...$('app-menu').querySelectorAll('[role=menuitem]')].find(b=>b.offsetParent)?.focus();});
@@ -182,11 +184,11 @@ $('connect').addEventListener('click',()=>{
       $('connect').disabled=false;
       if(response.error||!response.access_token)return status('Google authorization was not completed. Try connecting again.',true);
       if(!google.accounts.oauth2.hasGrantedAllScopes(response,READ_SCOPE)&&!google.accounts.oauth2.hasGrantedAllScopes(response,CACHE_SCOPE))return status('Drive read-only permission is required to read the existing store.',true);
-      activateSession({clientId,accessToken:response.access_token,expiresAt:Date.now()+Number(response.expires_in||3600)*1000,rootId:'',sharedCacheWriter:google.accounts.oauth2.hasGrantedAllScopes(response,CACHE_SCOPE)});freshSignIn=true;
+      activateSession({clientId,accessToken:response.access_token,expiresAt:Date.now()+Number(response.expires_in||3600)*1000,rootId:'',sharedCacheWriter:google.accounts.oauth2.hasGrantedAllScopes(response,CACHE_SCOPE)});freshSignIn=true;signedInBefore(true);offerPasskey();
       status('Connected. Finding your Market data…');findFolders(true);
     },error_callback:()=>{if(attempt===generation){$('connect').disabled=false;status('The Google popup was closed or blocked. Allow popups and try again.',true);}}
   });
-  try {client.requestAccessToken({prompt:'select_account'});}catch{ $('connect').disabled=false;status('Could not open Google authorization. Check this site’s authorized JavaScript origin in Google Cloud.',true); }
+  try {client.requestAccessToken({prompt:signedInBefore()?'':'select_account'});}catch{ $('connect').disabled=false;status('Could not open Google authorization. Check this site’s authorized JavaScript origin in Google Cloud.',true); }
 });
 async function action(work) {
   if(busy)return;
@@ -1010,8 +1012,53 @@ document.addEventListener('click',event=>{if(!event.target.closest('.account-pic
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('account-panel').hidden){closeAccounts();$('account-button').focus();}});
 
 function rememberSession(){
- sessionRemembered=saveSession({clientId:$('client-id').value.trim(),accessToken:token,expiresAt:expiry,rootId:selectedRoot||'',cacheScope:portfolioCache?.scope,sharedCacheWriter:cloudCache?.writeEnabled===true});
+ const session={clientId:$('client-id').value.trim(),accessToken:token,expiresAt:expiry,rootId:selectedRoot||'',cacheScope:portfolioCache?.scope,sharedCacheWriter:cloudCache?.writeEnabled===true};
+ sessionRemembered=saveSession(session);
+ if(sessionRemembered)keepForPasskey(session);
 }
+// Fingerprint unlock (ARC-0009). The key is held only while this page is open.
+let passkey=null,passkeyWrites=Promise.resolve();
+function keepForPasskey(session){
+ const handle=passkey,clientId=$('client-id').value.trim();if(!handle)return;
+ passkeyWrites=passkeyWrites.then(()=>savePasskey(handle,{clientId,session})).catch(()=>{});
+}
+function signedInBefore(value){
+ try{if(value===undefined)return localStorage.getItem('marketView.signedIn')==='1';if(value)localStorage.setItem('marketView.signedIn','1');else localStorage.removeItem('marketView.signedIn');}catch{}
+ return false;
+}
+// Offered once signed in; the Status tab keeps the switch.
+async function offerPasskey(){
+ const usable=Boolean(oauthConfig)&&await passkeySupported(),on=hasPasskey();
+ let later=false;try{later=localStorage.getItem('marketView.passkeyLater')==='1';}catch{}
+ $('passkey-offer').hidden=!usable||on||later||!token;
+ $('passkey-row').hidden=!usable;$('passkey-toggle').textContent=on?'Turn off fingerprint unlock':'Unlock with fingerprint on this device';
+}
+async function turnOnPasskey(){
+ const say=t=>{$('passkey-state').textContent=t;};
+ try{
+  const session=token?{clientId:$('client-id').value.trim(),accessToken:token,expiresAt:expiry,rootId:selectedRoot||'',cacheScope:portfolioCache?.scope,sharedCacheWriter:cloudCache?.writeEnabled===true}:null;
+  passkey=await createPasskey({clientId:$('client-id').value.trim(),session});
+  say('Fingerprint unlock is on for this device.');status('Fingerprint unlock is on for this device.');
+ }catch(error){
+  const why=error.message==='PASSKEY_NO_SECRET'?'This browser or password manager cannot do fingerprint unlock. Your PIN still works.':'Fingerprint unlock was not turned on.';
+  say(why);status(why,true);
+ }
+ offerPasskey();
+}
+$('passkey-on').addEventListener('click',turnOnPasskey);
+$('passkey-later').addEventListener('click',()=>{try{localStorage.setItem('marketView.passkeyLater','1');}catch{}$('passkey-offer').hidden=true;});
+$('passkey-toggle').addEventListener('click',()=>{if(!hasPasskey())return turnOnPasskey();removePasskey();passkey=null;$('passkey-state').textContent='Fingerprint unlock is off. You can delete the saved passkey in your phone’s password settings.';offerPasskey();});
+async function unlockWithPasskey(){
+ $('passkey-unlock').disabled=true;
+ try{
+  const {handle,content}=await openPasskey();
+  passkey=handle;rememberUnlock(content.clientId);
+  if(content.session)saveSession(content.session);
+  unlocked(content.clientId);
+ }catch{status('Fingerprint unlock did not work. Use your PIN, or try again.',true);}
+ finally{$('passkey-unlock').disabled=false;}
+}
+$('passkey-unlock').addEventListener('click',unlockWithPasskey);
 function activateSession(session){
  token=session.accessToken;expiry=session.expiresAt;selectedRoot=session.rootId||null;
  portfolioCache=new PortfolioCache(session.cacheScope||crypto.randomUUID(),expiry);
@@ -1029,7 +1076,7 @@ function initializePortfolio(){
 }
 function unlocked(clientId){
  $('client-id').value=clientId;$('client-id').readOnly=true;$('client-configuration').hidden=true;
- $('unlock-panel').hidden=true;$('connect-panel').hidden=false;initializePortfolio();
+ $('unlock-panel').hidden=true;$('connect-panel').hidden=false;initializePortfolio();offerPasskey();
 }
 // Any activity keeps the remembered unlock alive (checked at most every 30 s).
 let lastTouch=0;
@@ -1046,7 +1093,11 @@ async function unlockApp(){
 }
 $('unlock').addEventListener('click',unlockApp);$('app-pin').addEventListener('keydown',event=>{if(event.key==='Enter')unlockApp();});
 const rememberedClient=oauthConfig?restoreUnlock():null;
-if(rememberedClient){touchUnlock();unlocked(rememberedClient);}
-else if(oauthConfig){$('connect-panel').hidden=true;$('unlock-panel').hidden=false;status('Enter your app PIN to continue.');}
-else initializePortfolio();
+// With a passkey, a new tab asks for the fingerprint even within the 10 minutes: it brings the Google session back.
+if(rememberedClient&&(!hasPasskey()||restoreSession(rememberedClient))){touchUnlock();unlocked(rememberedClient);}
+else if(oauthConfig){
+ $('connect-panel').hidden=true;$('unlock-panel').hidden=false;$('passkey-unlock').hidden=!hasPasskey();
+ status(hasPasskey()?'Use your fingerprint, or your PIN.':'Enter your app PIN to continue.');
+ if(hasPasskey())unlockWithPasskey();
+}else initializePortfolio();
 setInterval(()=>{if(store)cacheStatus(cacheMessage);},60000);
