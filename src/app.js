@@ -1102,7 +1102,7 @@ function initializePortfolio(){
   activateSession(previousSession);
   if(previousSession.rootId){$('folder-panel').hidden=true;status('Restoring your dashboard from Google Drive…');openFolder(previousSession.rootId);}
   else findFolders(true);
- }else status('Connect Google Drive to load your Market data automatically.');
+ }else{$('connect-panel').hidden=false;status('Connect Google Drive to load your Market data automatically.');}
 }
 function unlocked(clientId){
  $('client-id').value=clientId;$('client-id').readOnly=true;$('client-configuration').hidden=true;

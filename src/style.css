@@ -453,3 +453,7 @@ body:has(.login:not([hidden])) .status.error{text-align:center}
 .initial-loading body:has(#dashboard[hidden]) :is(.topbar,.intro,footer,.live-status,.status:not(.error),.load-progress label){display:none}
 .initial-loading body:has(#dashboard[hidden]) main::before{content:'';display:block;width:132px;height:132px;margin:28vh auto 32px;background:url(icon-192.png) center/contain no-repeat}
 .initial-loading body:has(#dashboard[hidden]) .load-progress{max-width:220px;margin:0 auto}
+.brand img{display:block;border-radius:9px}
+/* Lock floats within reach of the thumb. */
+#lock-app{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:6;width:52px;height:52px;margin:0;display:flex;align-items:center;justify-content:center;border-radius:50%;border:1px solid var(--accent);color:var(--accent);background:#1b2224;box-shadow:0 4px 14px #0009}
+.view-panel{padding-bottom:76px}
