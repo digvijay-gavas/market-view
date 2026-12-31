@@ -481,10 +481,11 @@ const priceGap=r=>dmaGap(trends?.stocks.get(r.key),numeric(r.value)&&r.quantity>
 let stopRing=null,ringReturn=null,asMap=false;
 // The owner's plan for the holding, as the ring shows it. No rule for "time has come" is set yet.
 const signalReady=(slug,plan)=>{const s=signalDoc?.stocks.get(slug);return s?.plan===plan&&s.signal?.ai?.agree===true;};
-const planMark=r=>{const plan=planFor(comments?.plans,r.key);return plan?{plan,ready:signalReady(r.key,plan)}:null;};
+const signalWaiting=(slug,plan)=>{const s=signalDoc?.stocks.get(slug);return s?.plan===plan&&Boolean(s.signal)&&s.signal.ai?.agree!==true;};
+const planMark=r=>{const plan=planFor(comments?.plans,r.key);return plan?{plan,ready:signalReady(r.key,plan),waiting:signalWaiting(r.key,plan)}:null;};
 function openRing(r,from){
  used('ring',r.name);ringReturn=from;stopRing?.();
- stopRing=fillRingCard({head:$('ring-dialog-head'),body:$('ring-dialog-body')},{name:r.name,entries:analysis.stocks.get(r.key),gap:priceGap(r),notes:notesPanel(r),signals:openSignals={state:()=>({checkedAt:signalDoc?.checkedAt,stock:signalDoc?.stocks.get(r.key)}),ready:plan=>signalReady(r.key,plan),reload:refreshSignals}});
+ stopRing=fillRingCard({head:$('ring-dialog-head'),body:$('ring-dialog-body')},{name:r.name,entries:analysis.stocks.get(r.key),gap:priceGap(r),notes:notesPanel(r),signals:openSignals={state:()=>({checkedAt:signalDoc?.checkedAt,stock:signalDoc?.stocks.get(r.key)}),ready:plan=>signalReady(r.key,plan),waiting:plan=>signalWaiting(r.key,plan),reload:refreshSignals}});
  const d=$('ring-dialog');if(!d.open)d.showModal();
 }
 // Notes are hidden when they could not be read, so a save never starts from a file that was not seen.

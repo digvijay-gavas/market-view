@@ -441,3 +441,7 @@ button.quiet{min-height:32px;padding:4px 10px;font-size:12px;background:transpar
 .google{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:52px;border-radius:26px;background:#fff;color:#1f1f1f;border-color:#fff;font-weight:600}.login-about summary{cursor:pointer;color:var(--muted);font-size:13px}.login-about p{text-align:left}
 body:has(.login:not([hidden])) .intro{display:none}
 .google span{margin:0;float:none}
+.ring-mark .mark-hollow.mark-buy,.ring-mark .mark-hollow.mark-exit{fill:none;stroke-width:1.6;stroke-linejoin:round}.ring-mark .mark-hollow.mark-buy{stroke:#3ddc84}.ring-mark .mark-hollow.mark-exit{stroke:#ff5a4e}
+/* On a phone the keypad, fingerprint and Google button sit where the thumb is. */
+@media(max-width:700px){.card.login:not([hidden]){position:fixed;left:0;right:0;bottom:0;z-index:5;max-width:none;margin:0;max-height:100dvh;overflow:auto;border-radius:20px 20px 0 0;padding-bottom:calc(18px + env(safe-area-inset-bottom))}}
+@media(max-width:700px){body:has(.card.login:not([hidden])){padding-bottom:75dvh}}

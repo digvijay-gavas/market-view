@@ -13,13 +13,14 @@ const describe=parts=>PARTS.map(p=>p.name+' '+VERDICTS[parts[p.id].verdict]).joi
 const point=(a,r)=>(17+r*Math.sin(a)).toFixed(1)+' '+(17-r*Math.cos(a)).toFixed(1);
 const step=2*Math.PI/PARTS.length;
 // The owner's plan sits in the ring's top-right gap: a dot while waiting, an arrow (up buy, down exit)
-// once the time has come. mark: {plan:'buy'|'exit', ready} or null.
+// once the time has come, a hollow arrow while the rules see a signal Claude has not confirmed.
+// mark: {plan:'buy'|'exit', ready, waiting} or null.
 const MARK={x:17+15*Math.sin(step/2),y:17-15*Math.cos(step/2),space:3.2};
 const PLAN_WORDS={buy:'you plan to buy more',exit:'you plan to exit'};
 let masks=0;
-function markShape({plan,ready},attrs){
+function markShape({plan,ready,waiting},attrs){
  const {x,y}=MARK;
- return ready?svg('path',{d:'M0-6L5.5 0H2V6H-2V0H-5.5Z',transform:`translate(${x} ${y}) scale(.95)${plan==='exit'?' rotate(180)':''}`,...attrs}):svg('circle',{cx:x,cy:y,r:3.8,...attrs});
+ return ready||waiting?svg('path',{d:'M0-6L5.5 0H2V6H-2V0H-5.5Z',transform:`translate(${x} ${y}) scale(.95)${plan==='exit'?' rotate(180)':''}`,...attrs}):svg('circle',{cx:x,cy:y,r:3.8,...attrs});
 }
 // The ring is drawn once and then only re-classed, so a change in a part can be seen as movement.
 export function ringIcon(parts,gap,size=34,mark=null){
@@ -34,14 +35,14 @@ export function paintRing(icon,parts,gap,mark=null){
  icon.querySelectorAll('.ring-arcs path').forEach((path,i)=>path.setAttribute('class','ring-'+parts[PARTS[i].id].verdict));
  const at=place(parts,gap);
  icon.querySelectorAll('.ring-boxes rect').forEach((box,i)=>box.setAttribute('class',at&&Math.floor(i/2)===(at.right?1:0)&&i%2===(at.top?0:1)?'ring-here':'ring-box'));
- icon.setAttribute('aria-label',describe(parts)+(mark?', '+PLAN_WORDS[mark.plan]:''));
+ icon.setAttribute('aria-label',describe(parts)+(mark?', '+PLAN_WORDS[mark.plan]+(mark.ready?', signal confirmed':mark.waiting?', signal not confirmed':''):''));
  // An even space around the mark is cut out of the parts.
  const arcs=icon.querySelector('.ring-arcs'),holder=icon.querySelector('.ring-mark');
  arcs.removeAttribute('mask');holder.replaceChildren();
  if(!mark)return;
  const id='ring-cut-'+(++masks),area={x:-5,y:-5,width:44,height:44},cut=svg('mask',{id,maskUnits:'userSpaceOnUse',...area});
  cut.append(svg('rect',{...area,fill:'#fff'}),markShape(mark,{fill:'#000',stroke:'#000','stroke-width':MARK.space*2,'stroke-linejoin':'round'}));
- holder.append(cut,markShape(mark,{class:'mark-'+mark.plan}));arcs.setAttribute('mask','url(#'+id+')');
+ holder.append(cut,markShape(mark,{class:'mark-'+mark.plan+(!mark.ready&&mark.waiting?' mark-hollow':'')}));arcs.setAttribute('mask','url(#'+id+')');
 }
 export function ringButton(entry,gap,name,open,mark=null){
  const b=el('button','','ring-button');b.type='button';b.title=name+': what the ring says';
@@ -62,7 +63,7 @@ export function fillRingCard({head,body},{name,entries,gap,notes,signals}){
  PARTS.forEach((p,i)=>{const a=i*step,x=150+Math.sin(a)*68;big.append(svg('text',{x:x.toFixed(0),y:(86-Math.cos(a)*66).toFixed(0),class:'ring-name','data-part':p.id,'text-anchor':Math.abs(Math.sin(a))<.1?'middle':Math.sin(a)>0?'start':'end'},p.name));});
  // Today's plan is shown on the latest quarter only.
  // The arrow needs a signal that Claude agreed with.
- const markAt=i=>{const plan=i===steps.length-1&&notes?.plan();return plan?{plan,ready:signals?.ready(plan)===true}:null;};
+ const markAt=i=>{const plan=i===steps.length-1&&notes?.plan();return plan?{plan,ready:signals?.ready(plan)===true,waiting:signals?.waiting(plan)===true}:null;};
  const ring=ringIcon(steps[at].entry.parts,steps[at].gap,102,markAt(at));ring.setAttribute('x',99);ring.setAttribute('y',31);big.append(ring);
  const when=el('p','','ring-when'),price=el('p','','fine ring-price'),parts=el('div','','ring-parts'),strip=el('div','','ring-strip');
  const play=el('button','','quiet'),slider=el('input');play.type='button';slider.type='range';slider.min=0;slider.max=steps.length-1;slider.setAttribute('aria-label','Quarter');
@@ -132,7 +133,7 @@ function planBox(notes,changed){
  function paint(){
   const plan=notes.plan();
   choices.forEach(b=>{b.disabled=!notes.canWrite;b.setAttribute('aria-pressed',String(b.dataset.plan===plan));});
-  if(!status.textContent||status.textContent==='Saving…')status.textContent=plan?'A dot marks a plan; it turns into an arrow when a signal is confirmed.':'';
+  if(!status.textContent||status.textContent==='Saving…')status.textContent=plan?'A dot marks a plan, a hollow arrow an unconfirmed signal, a solid arrow a confirmed one.':'';
  }
  row.append(el('span','Your plan','fine'),...choices);box.append(row,status);paint();return box;
 }

@@ -73,7 +73,7 @@ if(window.location?.search?.includes('analysis=1')){
  docs['plans-copy']={version:1,notes:[],plans:[{slug:'synthetic-alpha',plan:'buy',at:when},{slug:'synthetic-beta',plan:'exit',at:when}]};
  docs['signals-copy']={version:1,checkedAt:when,publicKey:'BOr4tSyntheticKey',history:[],stocks:{
   'synthetic-alpha':{plan:'buy',name:'SYNTHETIC Alpha',price:103,signal:{kind:'buy',since:when,level:{name:'50-day average',price:102},why:'Invented: turned up near its 50-day average.',moment:'Near today’s low so far',ai:{agree:true,why:'Invented reasoning: it held the level.',at:when}}},
-  'synthetic-beta':{plan:'exit',name:'SYNTHETIC Beta',price:196,signal:null}}};
+  'synthetic-beta':{plan:'exit',name:'SYNTHETIC Beta',price:196,signal:{kind:'exit',since:when,level:{name:'resistance',price:197},why:'Invented: turned down near its resistance.',ai:{agree:false,why:'Invented: not clearly turning.',at:when}}}}};
 }
 // Satellite groups (groups=1): the collector's copy, naming invented symbols.
 if(window.location?.search?.includes('groups=1')){
