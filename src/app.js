@@ -152,7 +152,7 @@ function clearData() {
   generation++;selectionRoot=null;selectedAccounts=null;controller?.abort();controller=null;reader=null;store=null;selectedRoot=null;busy=false;live.clear();$('live-bar').hidden=true;$('topbar-pill').hidden=false;
   $('dashboard').hidden=true;$('folder-panel').hidden=true;
   document.documentElement.classList.remove('app-loaded');currentWarnings=[];sourcePage=warningPage=allocationPage=0;showView('overview');
-  for(const id of ['source-pages','warning-pages','history-chart'])$(id).replaceChildren();history=null;historyRoot=null;trends=null;groupList=null;analysis=null;comments=null;analysisStatus=null;signalDoc=null;$('analysis-state').textContent='—';$('holdings-map').replaceChildren();$('ring-dialog').close();
+  for(const id of ['source-pages','warning-pages','history-chart'])$(id).replaceChildren();history=null;historyRoot=null;trends=null;groupList=null;analysis=null;comments=null;analysisStatus=null;signalDoc=null;$('bell').hidden=true;$('bell-dialog').close();$('analysis-state').textContent='—';$('holdings-map').replaceChildren();$('ring-dialog').close();
   $('back-portfolio').hidden=true;
   for(const id of ['positions','stats','allocation','largest','provenance','warnings','folder-results'])$(id).replaceChildren();
   $('account-options').replaceChildren();$('account-panel').hidden=true;$('account-button').setAttribute('aria-expanded','false');$('account-button').textContent='Accounts: All accounts ▾';$('account-chip').hidden=true;$('menu-dashboard').hidden=true;$('folder-id').value='';$('search').value='';$('freshness').textContent='';$('store-name').textContent='Portfolio';
@@ -503,13 +503,36 @@ async function loadSignals(rootId){
  }catch{}
  showSignals();
 }
+// The bell beside the logo: a dot for a signal not yet opened, and a page listing them (ARC-0008).
+const seenAt=()=>{try{return localStorage.getItem('marketView.signalsSeen')||'';}catch{return '';}};
+const liveSignals=()=>[...signalDoc?.stocks||[]].filter(([slug,s])=>s.signal&&planFor(comments?.plans,slug)===s.plan);
 function showSignals(){
- const box=$('signal-banner');
- const live=[...signalDoc?.stocks||[]].filter(([slug,s])=>s.signal&&planFor(comments?.plans,slug)===s.plan);
- box.hidden=!live.length;
- box.replaceChildren(...live.map(([,s])=>text('p',(s.name||'A holding')+': '+SIGNAL_WORDS[s.signal.kind]+(s.signal.ai?.agree?'':' (unconfirmed)'))),...(live.length?[text('p','Checked '+minutesAgo(signalDoc.checkedAt),'fine')]:[]));
+ $('bell').hidden=!signalDoc;
+ $('bell-dot').hidden=!liveSignals().some(([,s])=>(s.signal.ai?.at||s.signal.since||'')>seenAt());
+ if($('bell-dialog').open)drawBell();
  showAlertsSetting();
 }
+function drawBell(){
+ const rows=new Map(store?current().positions.map(r=>[r.key,r]):[]),live=liveSignals();
+ const nameOf=slug=>rows.get(slug)?.name||signalDoc.stocks.get(slug)?.name||slug;
+ const item=(slug,title,detail,cls)=>{
+  const b=text('button','','bell-item '+cls),r=rows.get(slug);b.type='button';b.append(text('strong',title),text('span',detail,'fine'));
+  if(r&&analysis?.stocks.has(slug))b.addEventListener('click',()=>{$('bell-dialog').close();openRing(r,$('bell'));});else b.disabled=true;
+  return b;
+ };
+ const now=live.map(([slug,s])=>item(slug,SIGNAL_WORDS[s.signal.kind]+' · '+nameOf(slug),(s.signal.ai?s.signal.ai.agree?'Confirmed by AI':'Unconfirmed':'Not yet checked')+(s.signal.since?' · first seen '+minutesAgo(s.signal.since):'')+' · '+s.signal.why,s.signal.ai?.agree?'bell-'+s.signal.kind:''));
+ const current_=new Set(live.map(([slug,s])=>slug+s.signal.since));
+ const past=(signalDoc?.history||[]).filter(h=>!current_.has(h.slug+h.at)).slice(-10).reverse().map(h=>item(h.slug,SIGNAL_WORDS[h.kind]+' · '+nameOf(h.slug),minutesAgo(h.at)+' · '+h.why,'bell-old'));
+ $('bell-checked').textContent=signalDoc?.checkedAt?'Checked '+minutesAgo(signalDoc.checkedAt):'The PC has not checked yet';
+ $('bell-list').replaceChildren(...(now.length?now:[text('p','No signal right now.','fine')]),...(past.length?[text('h4','Earlier'),...past]:[]));
+}
+$('bell').addEventListener('click',()=>{
+ drawBell();$('bell-dialog').showModal();
+ try{localStorage.setItem('marketView.signalsSeen',new Date().toISOString());}catch{}
+ $('bell-dot').hidden=true;
+});
+$('bell-close').addEventListener('click',()=>$('bell-dialog').close());
+$('bell-dialog').addEventListener('click',e=>{if(e.target===e.currentTarget)$('bell-dialog').close();});
 // Always shown: when alerts cannot be turned on here, it says why.
 function showAlertsSetting(){
  const why=!('serviceWorker' in navigator)||!('PushManager' in window)?'This browser has no support for push alerts.'
