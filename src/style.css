@@ -480,3 +480,27 @@ body:has(.login:not([hidden])) .status.error{text-align:center}
  .app-loaded main{padding-bottom:76px}#lock-app{bottom:calc(74px + env(safe-area-inset-bottom))}
 }
 #history-range:empty{display:none}
+/* The chart first; its switches around it and the comparisons as chips below. */
+.history-card .history-controls{display:contents}
+.history-card .history-head{order:0;justify-content:flex-start}
+.history-card .history-chart{order:1}
+.history-card #history-range{order:2;align-self:center}
+.history-card #history-legend{order:3;display:flex;justify-content:center;gap:6px;margin:0}
+.history-card #history-note{order:4}
+#history-legend>span{display:inline-flex;align-items:center;gap:5px;padding:4px 4px;font-size:11px;color:var(--text)}
+#history-legend label{position:relative;gap:5px;padding:4px 10px;border:1px solid var(--line);border-radius:14px;font-size:11px;color:var(--muted);opacity:.65}
+#history-legend label:has(input:checked){opacity:1;color:var(--text);border-color:#496454;background:#1f2a27}
+#history-legend label:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+#history-legend label input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+#history-legend select{min-height:26px;padding:1px 6px;border-radius:14px;font-size:11px;background:transparent;color:var(--muted)}
+/* One slim row for both switches, so the chart gets the space. The bell sits at the far right. */
+.topbar #bell{margin:0}
+.history-card{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto minmax(190px,1fr) auto auto;column-gap:8px;row-gap:6px}
+.history-card .history-head{grid-area:1/1;align-self:center}
+.history-card #history-range{grid-area:1/2;align-self:center}
+.history-card .history-chart{grid-area:2/1/3/3}
+.history-card #history-legend{grid-area:3/1/4/3}
+.history-card #history-note{grid-area:4/1/5/3;margin:0}
+.history-card #history-metric button,.history-card #history-range button{min-height:24px;height:24px;padding:0 8px;font-size:11px}
+.history-card #history-metric,.history-card #history-range{padding:2px}
+@media(max-width:700px){#view-overview .history-card{padding:10px}}

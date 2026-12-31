@@ -70,6 +70,10 @@ if(window.location?.search?.includes('analysis=1')){
   'synthetic-beta':{entries:[entry('2025-06',['mid','good','mid','mid','na'],-9),entry('2025-09',['weak','weak','mid','mid','na'],-14),entry('2025-12',['weak','weak','weak','mid','na'],-18)]}}};
  const when=new Date(Date.now()-180000).toISOString();
  children['mv-data'].push(file('signals-copy','_market-view-signals.json'),file('plans-copy','_market-view-comments.json'));
+ // A year of invented history, so the chart and its comparison chips can be seen.
+ const days=Array.from({length:53},(_,i)=>new Date(Date.now()-(52-i)*7*86400000).toISOString().slice(0,10)),closes=(from,rise,wave)=>days.map((d,i)=>[d,from*(1+rise*i/52+Math.sin(i/4)*wave)]);
+ children['mv-data'].push(file('history-copy','_market-view-history.json'));
+ docs['history-copy']={version:1,points:days.map((date,i)=>({date,accounts:{'synthetic-account':{invested:2500,value:2500*(0.93+0.11*i/52+Math.sin(i/3)*0.02)}}})),benchmark:{closes:closes(100,0.06,0.015)},sp500:{closes:closes(100,0.09,0.01),usd:closes(100,0.07,0.01)},gold:{closes:closes(100,0.16,0.012)}};
  docs['plans-copy']={version:1,notes:[],plans:[{slug:'synthetic-alpha',plan:'buy',at:when},{slug:'synthetic-beta',plan:'exit',at:when}]};
  docs['signals-copy']={version:1,checkedAt:when,publicKey:'BOr4tSyntheticKey',history:[],stocks:{
   'synthetic-alpha':{plan:'buy',name:'SYNTHETIC Alpha',price:103,signal:{kind:'buy',since:when,level:{name:'50-day average',price:102},why:'Invented: turned up near its 50-day average.',moment:'Near today’s low so far',ai:{agree:true,why:'Invented reasoning: it held the level.',at:when}}},
