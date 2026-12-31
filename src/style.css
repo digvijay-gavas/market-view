@@ -434,3 +434,10 @@ button.quiet{min-height:32px;padding:4px 10px;font-size:12px;background:transpar
 @media(max-width:700px){.holdings-map{flex:none;overflow:visible}.ring-dialog{width:100vw}}
 .bell{position:relative;flex:none;margin-right:auto;min-height:0;padding:6px;border:0;background:transparent;border-radius:8px;line-height:0}.bell-dot{position:absolute;top:4px;right:4px;width:9px;height:9px;border-radius:50%;background:#ff5a4e}
 .bell-item{display:block;width:100%;text-align:left;margin:6px 0;padding:8px 10px;border-radius:10px;background:transparent}.bell-item strong,.bell-item span{display:block}.bell-item:disabled{opacity:1;cursor:default}.bell-buy{border-color:#3ddc84}.bell-exit{border-color:#ff5a4e}.bell-old{opacity:.7}
+.login{display:flex;flex-direction:column;align-items:center;gap:14px;max-width:360px;margin:8px auto;text-align:center}.login-mark{color:var(--accent)}.login .sr-only{position:absolute}
+.pin-dots{display:flex;gap:12px;min-height:14px}.pin-dots span{width:13px;height:13px;border-radius:50%;border:1.5px solid var(--muted)}.pin-dots span.on{background:var(--accent);border-color:var(--accent)}
+.keypad{display:grid;grid-template-columns:repeat(3,68px);gap:10px}.keypad button{height:54px;min-height:0;padding:0;border-radius:14px;font-size:22px}.keypad #unlock{color:var(--accent);border-color:var(--accent)}
+.finger{width:76px;height:76px;padding:0;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--accent);border-color:var(--accent)}
+.google{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:52px;border-radius:26px;background:#fff;color:#1f1f1f;border-color:#fff;font-weight:600}.login-about summary{cursor:pointer;color:var(--muted);font-size:13px}.login-about p{text-align:left}
+body:has(.login:not([hidden])) .intro{display:none}
+.google span{margin:0;float:none}

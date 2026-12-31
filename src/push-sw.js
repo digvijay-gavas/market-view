@@ -2,7 +2,7 @@
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('push',event=>{
  let message={};try{message=event.data.json();}catch{}
- event.waitUntil(self.registration.showNotification(message.title||'Market View',{body:message.body||'',tag:message.tag||'market-view'}));
+ event.waitUntil(self.registration.showNotification(message.title||'Market View',{body:message.body||'',icon:new URL('icon-192.png',self.location.href).href,badge:new URL('badge-96.png',self.location.href).href,tag:message.tag||'market-view'}));
 });
 self.addEventListener('notificationclick',event=>{
  event.notification.close();

@@ -15,7 +15,7 @@ createServer(async(req,res)=>{
     } else {
       const path=resolve(root,'.'+pathname);
       if(!path.startsWith(root+sep)||(!pathname.startsWith('/src/')&&pathname!=='/tests/browser-fixture.js'))throw new Error('Not served');
-      body=await readFile(path);type=extname(path)==='.css'?'text/css':'text/javascript';
+      body=await readFile(path);type={'.css':'text/css','.png':'image/png','.webmanifest':'application/manifest+json'}[extname(path)]||'text/javascript';
     }
     res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-store'});res.end(body);
   }catch{res.writeHead(404);res.end('Not found');}

@@ -7,7 +7,7 @@ import {HISTORY_FILE,validHistory,historySeries,chartGeometry,RANGES,rangeStart,
 import {comparisons,places} from './compare.js';
 import {TRENDS_FILE,validTrends,dmaGap,trendGeometry,holdingBar,bmTargetShare} from './trends.js';
 import {raceScale,raceProgress,shortAgo,accountColors,donutSlices,ACCOUNT_COLORS,OTHER_COLOR} from './charts.js';
-import {decryptClientId,rememberUnlock,restoreUnlock,touchUnlock,forgetUnlock} from './pin.js';
+import {decryptClientId,rememberUnlock,restoreUnlock,forgetUnlock} from './pin.js';
 import {RefreshSchedule} from './refresh.js';
 import {ANALYSIS_FILE,STATUS_FILE,statusLine,stockLine,validAnalysis} from './analysis.js';
 import {COMMENTS_FILE,validComments,notesFor,addNote,removeNote,saveComments,saveDriveFile,setPlan,planFor} from './comments.js';
@@ -1077,7 +1077,7 @@ async function unlockWithPasskey(){
   const {handle,content}=await openPasskey();
   passkey=handle;rememberUnlock(content.clientId);
   if(content.session)saveSession(content.session);
-  unlocked(content.clientId);
+  unlocked(content.clientId);signInNow();
  }catch{status('Fingerprint unlock did not work. Use your PIN, or try again.',true);}
  finally{$('passkey-unlock').disabled=false;}
 }
@@ -1099,28 +1099,46 @@ function initializePortfolio(){
 }
 function unlocked(clientId){
  $('client-id').value=clientId;$('client-id').readOnly=true;$('client-configuration').hidden=true;
- $('unlock-panel').hidden=true;$('connect-panel').hidden=false;initializePortfolio();offerPasskey();
+ $('unlock-panel').hidden=true;$('connect-panel').hidden=false;$('lock-app').hidden=!oauthConfig;try{sessionStorage.removeItem('marketView.locked');}catch{}initializePortfolio();offerPasskey();
 }
-// Any activity keeps the remembered unlock alive (checked at most every 30 s).
-let lastTouch=0;
-for(const type of ['pointerdown','keydown','wheel','touchstart'])addEventListener(type,()=>{const now=Date.now();if(now-lastTouch>30000){lastTouch=now;touchUnlock({now});}},{passive:true,capture:true});
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){lastTouch=Date.now();touchUnlock();}});
 async function unlockApp(){
  if($('unlock').disabled)return;
  $('unlock').disabled=true;
  try{
-  const clientId=await decryptClientId(oauthConfig,$('app-pin').value);
-  $('app-pin').value='';rememberUnlock(clientId);unlocked(clientId);
- }catch(error){$('app-pin').value='';status(error.message,true);$('app-pin').focus();}
+  const pin=$('app-pin').value,clientId=await decryptClientId(oauthConfig,pin);
+  try{localStorage.setItem('marketView.pinLength',String(pin.length));}catch{}
+  $('app-pin').value='';drawPin();rememberUnlock(clientId);unlocked(clientId);signInNow();
+ }catch(error){$('app-pin').value='';drawPin();status(error.message,true);}
  finally{$('unlock').disabled=false;}
 }
-$('unlock').addEventListener('click',unlockApp);$('app-pin').addEventListener('keydown',event=>{if(event.key==='Enter')unlockApp();});
+// A keypad and dots; after the first time the last digit unlocks by itself.
+function pinLength(){try{return Number(localStorage.getItem('marketView.pinLength'))||0;}catch{return 0;}}
+function drawPin(){const typed=$('app-pin').value.length;$('pin-dots').replaceChildren(...Array.from({length:Math.max(pinLength()||4,typed)},(_,i)=>text('span','',i<typed?'on':'')));}
+function pinTyped(){drawPin();if(pinLength()&&$('app-pin').value.length===pinLength())unlockApp();}
+$('keypad').addEventListener('click',event=>{
+ const key=event.target.closest('[data-key]')?.dataset.key,input=$('app-pin');if(!key||$('unlock').disabled)return;
+ input.value=key==='back'?input.value.slice(0,-1):(input.value+key).slice(0,12);pinTyped();
+});
+$('app-pin').addEventListener('input',pinTyped);
+$('unlock').addEventListener('click',unlockApp);document.addEventListener('keydown',event=>{
+ if($('unlock-panel').hidden||event.ctrlKey||event.metaKey)return;
+ if(event.key==='Enter'&&event.target.tagName!=='BUTTON')return unlockApp();
+ if(event.target!==$('app-pin')&&(/^\d$/.test(event.key)||event.key==='Backspace')){$('app-pin').value=event.key==='Backspace'?$('app-pin').value.slice(0,-1):($('app-pin').value+event.key).slice(0,12);pinTyped();}
+});
+drawPin();
+// Straight on to Google after unlocking, when this device has signed in before. The unlock tap lets
+// the popup open; if the browser still blocks it, the Google button is there.
+function signInNow(){if(!token&&signedInBefore()&&window.google?.accounts?.oauth2)$('connect').click();}
+// Lock: the PIN or fingerprint is needed again. The tab's Google session stays for after.
+$('lock-app').addEventListener('click',()=>{forgetUnlock();try{sessionStorage.setItem('marketView.locked','1');}catch{}location.reload();});
 const rememberedClient=oauthConfig?restoreUnlock():null;
-// With a passkey, a new tab asks for the fingerprint even within the 10 minutes: it brings the Google session back.
-if(rememberedClient&&(!hasPasskey()||restoreSession(rememberedClient))){touchUnlock();unlocked(rememberedClient);}
+// With a passkey, a new tab asks for the fingerprint even within the day: it brings the Google session back.
+if(rememberedClient&&(!hasPasskey()||restoreSession(rememberedClient)))unlocked(rememberedClient);
 else if(oauthConfig){
  $('connect-panel').hidden=true;$('unlock-panel').hidden=false;$('passkey-unlock').hidden=!hasPasskey();
  status(hasPasskey()?'Use your fingerprint, or your PIN.':'Enter your app PIN to continue.');
- if(hasPasskey())unlockWithPasskey();
+ // Not straight after Lock: that would undo it with one touch of a prompt nobody asked for.
+ let locked=false;try{locked=sessionStorage.getItem('marketView.locked')==='1';}catch{}
+ if(hasPasskey()&&!locked)unlockWithPasskey();
 }else initializePortfolio();
 setInterval(()=>{if(store)cacheStatus(cacheMessage);},60000);
