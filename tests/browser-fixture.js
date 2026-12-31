@@ -68,6 +68,12 @@ if(window.location?.search?.includes('analysis=1')){
  docs['analysis-copy']={version:1,stocks:{
   'synthetic-alpha':{entries:[entry('2025-06',['good','good','good','good','good'],12),entry('2025-09',['mid','good','good','good','good'],4),entry('2025-12',['mid','mid','good','good','good'],-3,'One-off gain')]},
   'synthetic-beta':{entries:[entry('2025-06',['mid','good','mid','mid','na'],-9),entry('2025-09',['weak','weak','mid','mid','na'],-14),entry('2025-12',['weak','weak','weak','mid','na'],-18)]}}};
+ const when=new Date(Date.now()-180000).toISOString();
+ children['mv-data'].push(file('signals-copy','_market-view-signals.json'),file('plans-copy','_market-view-comments.json'));
+ docs['plans-copy']={version:1,notes:[],plans:[{slug:'synthetic-alpha',plan:'buy',at:when},{slug:'synthetic-beta',plan:'exit',at:when}]};
+ docs['signals-copy']={version:1,checkedAt:when,publicKey:'BOr4tSyntheticKey',history:[],stocks:{
+  'synthetic-alpha':{plan:'buy',name:'SYNTHETIC Alpha',price:103,signal:{kind:'buy',level:{name:'50-day average',price:102},why:'Invented: turned up near its 50-day average.',moment:'Near today’s low so far',ai:{agree:true,why:'Invented reasoning: it held the level.',at:when}}},
+  'synthetic-beta':{plan:'exit',name:'SYNTHETIC Beta',price:196,signal:null}}};
 }
 // Satellite groups (groups=1): the collector's copy, naming invented symbols.
 if(window.location?.search?.includes('groups=1')){

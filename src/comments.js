@@ -38,12 +38,13 @@ export function setPlan(existing,{slug,plan:value},now=new Date()){
 
 // Read, change and write the file in Drive, so a note added from another device is not overwritten.
 // `drive` needs list(query) and request(url,options), as the dashboard cache has.
-export async function saveComments(drive,folderId,change){
+export const saveComments=(drive,folderId,change)=>saveDriveFile(drive,folderId,COMMENTS_FILE,change);
+export async function saveDriveFile(drive,folderId,name,change){
  const files='https://www.googleapis.com/drive/v3/files',json={'Content-Type':'application/json'};
- let file=(await drive.list("trashed = false and '"+folderId+"' in parents and name = '"+COMMENTS_FILE+"'"))[0];
+ let file=(await drive.list("trashed = false and '"+folderId+"' in parents and name = '"+name+"'"))[0];
  const existing=file?await drive.request(files+'/'+encodeURIComponent(file.id)+'?alt=media&supportsAllDrives=true'):null;
  const doc=change(existing);
- if(!file)file=await drive.request(files+'?fields=id&supportsAllDrives=true',{method:'POST',headers:json,body:JSON.stringify({name:COMMENTS_FILE,parents:[folderId],mimeType:'application/json'})});
+ if(!file)file=await drive.request(files+'?fields=id&supportsAllDrives=true',{method:'POST',headers:json,body:JSON.stringify({name,parents:[folderId],mimeType:'application/json'})});
  await drive.request('https://www.googleapis.com/upload/drive/v3/files/'+encodeURIComponent(file.id)+'?uploadType=media&fields=id&supportsAllDrives=true',{method:'PATCH',headers:json,body:JSON.stringify(doc)});
  return doc;
 }

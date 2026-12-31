@@ -10,7 +10,8 @@ import {raceScale,raceProgress,shortAgo,accountColors,donutSlices,ACCOUNT_COLORS
 import {decryptClientId,rememberUnlock,restoreUnlock,touchUnlock,forgetUnlock} from './pin.js';
 import {RefreshSchedule} from './refresh.js';
 import {ANALYSIS_FILE,STATUS_FILE,statusLine,stockLine,validAnalysis} from './analysis.js';
-import {COMMENTS_FILE,validComments,notesFor,addNote,removeNote,saveComments,setPlan,planFor} from './comments.js';
+import {COMMENTS_FILE,validComments,notesFor,addNote,removeNote,saveComments,saveDriveFile,setPlan,planFor} from './comments.js';
+import {SIGNALS_FILE,PUSH_FILE,SIGNAL_WORDS,validSignals,minutesAgo} from './signals.js';
 import {ringButton,fillRingCard,drawMap} from './analysis-view.js';
 import {holdingPeriod,periodLabel,dayFromTrend,groupHoldings,matchCore,validCore,CORE_FILE} from './holding-detail.js';
 import {GROUPS_FILE,validGroups,matchGroups,planetName} from './groups.js';
@@ -150,7 +151,7 @@ function clearData() {
   generation++;selectionRoot=null;selectedAccounts=null;controller?.abort();controller=null;reader=null;store=null;selectedRoot=null;busy=false;live.clear();$('live-bar').hidden=true;$('topbar-pill').hidden=false;
   $('dashboard').hidden=true;$('folder-panel').hidden=true;
   document.documentElement.classList.remove('app-loaded');currentWarnings=[];sourcePage=warningPage=allocationPage=0;showView('overview');
-  for(const id of ['source-pages','warning-pages','history-chart'])$(id).replaceChildren();history=null;historyRoot=null;trends=null;groupList=null;analysis=null;comments=null;analysisStatus=null;$('analysis-state').textContent='—';$('holdings-map').replaceChildren();$('ring-dialog').close();
+  for(const id of ['source-pages','warning-pages','history-chart'])$(id).replaceChildren();history=null;historyRoot=null;trends=null;groupList=null;analysis=null;comments=null;analysisStatus=null;signalDoc=null;$('analysis-state').textContent='—';$('holdings-map').replaceChildren();$('ring-dialog').close();
   $('back-portfolio').hidden=true;
   for(const id of ['positions','stats','allocation','largest','provenance','warnings','folder-results'])$(id).replaceChildren();
   $('account-options').replaceChildren();$('account-panel').hidden=true;$('account-button').setAttribute('aria-expanded','false');$('account-button').textContent='Accounts: All accounts ▾';$('account-chip').hidden=true;$('menu-dashboard').hidden=true;$('folder-id').value='';$('search').value='';$('freshness').textContent='';$('store-name').textContent='Portfolio';
@@ -292,7 +293,7 @@ function bar(container,name,value,share,colour='') {
 const calculations=new WeakMap();
 function current(){const liveSnaps=liveSnapshots(),owner=liveSnaps||store;let accounts=calculations.get(owner);if(!accounts){accounts=new Map();calculations.set(owner,accounts);}const key=JSON.stringify(selectedAccounts);if(!accounts.has(key))accounts.set(key,buildPortfolio(liveSnaps||store.snapshots,store.dividends,selectedAccounts??'',store.reports||[],store.smallcases||[]));return accounts.get(key);}
 // Overview history (written daily by the collector). Loaded once per folder, after the dashboard.
-let history=null,historyRoot=null,historyMetric='multiple',historyRange='All',trends=null,analysis=null,comments=null,analysisStatus=null;
+let history=null,historyRoot=null,historyMetric='multiple',historyRange='All',trends=null,analysis=null,comments=null,analysisStatus=null,signalDoc=null,openSignals=null;
 let {place:historyPlace,currency:historyCurrency,hidden}=restoreChart();const hiddenLines=new Set(hidden);
 async function loadHistory(force=false){
  const rootId=store?.root?.id;if(!rootId||!cloudCache||(!force&&historyRoot===rootId))return;historyRoot=rootId;
@@ -316,6 +317,7 @@ async function loadHistory(force=false){
   const mv=await cloudCache.mvFolder(rootId),nf=mv&&(await cloudCache.list("trashed = false and '"+mv.id+"' in parents and name = '"+COMMENTS_FILE+"'"))[0];
   comments=nf?validComments(await cloudCache.request('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(nf.id)+'?alt=media&supportsAllDrives=true')):{notes:[],plans:[]};
  }catch{comments=null;}
+ await loadSignals(rootId);
  // The Market app's Core watchlist, copied here daily by the collector (separate try: its absence must not hide the history).
  try{
   const mv=await cloudCache.mvFolder(rootId),cf=mv&&(await cloudCache.list("trashed = false and '"+mv.id+"' in parents and name = '"+CORE_FILE+"'"))[0];
@@ -476,10 +478,11 @@ function renderPositions(){
 const priceGap=r=>dmaGap(trends?.stocks.get(r.key),numeric(r.value)&&r.quantity>0?r.value/r.quantity:null);
 let stopRing=null,ringReturn=null,asMap=false;
 // The owner's plan for the holding, as the ring shows it. No rule for "time has come" is set yet.
-const planMark=r=>{const plan=planFor(comments?.plans,r.key);return plan?{plan,ready:false}:null;};
+const signalReady=(slug,plan)=>{const s=signalDoc?.stocks.get(slug);return s?.plan===plan&&s.signal?.ai?.agree===true;};
+const planMark=r=>{const plan=planFor(comments?.plans,r.key);return plan?{plan,ready:signalReady(r.key,plan)}:null;};
 function openRing(r,from){
  used('ring',r.name);ringReturn=from;stopRing?.();
- stopRing=fillRingCard({head:$('ring-dialog-head'),body:$('ring-dialog-body')},{name:r.name,entries:analysis.stocks.get(r.key),gap:priceGap(r),notes:notesPanel(r)});
+ stopRing=fillRingCard({head:$('ring-dialog-head'),body:$('ring-dialog-body')},{name:r.name,entries:analysis.stocks.get(r.key),gap:priceGap(r),notes:notesPanel(r),signals:openSignals={state:()=>({checkedAt:signalDoc?.checkedAt,stock:signalDoc?.stocks.get(r.key)}),ready:plan=>signalReady(r.key,plan),reload:refreshSignals}});
  const d=$('ring-dialog');if(!d.open)d.showModal();
 }
 // Notes are hidden when they could not be read, so a save never starts from a file that was not seen.
@@ -490,6 +493,38 @@ function notesPanel(r){
   setPlan:async plan=>{await change(doc=>setPlan(doc,{slug:r.key,plan}));renderPositions();},canWrite:cloudCache.writeEnabled===true,
   add:(text,general)=>change(doc=>addNote(doc,{slug:r.key,text,general})),remove:id=>change(doc=>removeNote(doc,id))};
 }
+// What the collector PC's 5-minute check found (ARC-0008). A failed read keeps what was shown.
+async function loadSignals(rootId){
+ try{
+  const mv=await cloudCache.mvFolder(rootId),f=mv&&(await cloudCache.list("trashed = false and '"+mv.id+"' in parents and name = '"+SIGNALS_FILE+"'"))[0];
+  signalDoc=f?validSignals(await cloudCache.request('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(f.id)+'?alt=media&supportsAllDrives=true')):null;
+ }catch{}
+ showSignals();
+}
+function showSignals(){
+ const box=$('signal-banner');
+ const live=[...signalDoc?.stocks||[]].filter(([slug,s])=>s.signal&&planFor(comments?.plans,slug)===s.plan);
+ box.hidden=!live.length;
+ box.replaceChildren(...live.map(([,s])=>text('p',(s.name||'A holding')+': '+SIGNAL_WORDS[s.signal.kind]+(s.signal.ai?.agree?'':' (unconfirmed)'))),...(live.length?[text('p','Checked '+minutesAgo(signalDoc.checkedAt),'fine')]:[]));
+ $('alerts-row').hidden=!signalDoc?.publicKey||!('serviceWorker' in navigator)||!('PushManager' in window)||cloudCache?.writeEnabled!==true;
+}
+async function refreshSignals(){if(!store||!cloudCache)return;await loadSignals(store.root.id);renderPositions();openSignals?.repaint?.();}
+setInterval(()=>{if(store&&document.visibilityState==='visible')refreshSignals();},60000);
+// Turns this device on for alerts: the browser gives a push address, saved where the PC reads it.
+$('alerts-on').addEventListener('click',async()=>{
+ const button=$('alerts-on'),say=t=>{$('alerts-state').textContent=t;};button.disabled=true;
+ try{
+  if(await Notification.requestPermission()!=='granted')return say('Notifications are blocked for this site in the browser.');
+  const registration=await navigator.serviceWorker.register('./src/push-sw.js');await navigator.serviceWorker.ready;
+  const key=Uint8Array.from(atob(signalDoc.publicKey.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+  const subscription=(await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key})).toJSON();
+  const mv=await cloudCache.mvFolder(store.root.id);if(!mv)throw new Error('NO_FOLDER');
+  await saveDriveFile(cloudCache,mv.id,PUSH_FILE,doc=>({version:1,subscriptions:[...(doc?.subscriptions||[]).filter(s=>s.endpoint!==subscription.endpoint),{...subscription,at:new Date().toISOString()}].slice(-10)}));
+  say('Alerts are on for this device.');
+ }catch(error){say('Alerts could not be turned on: '+(error.name==='AbortError'?'the browser has no push service available (in Brave, allow Google services for push messaging).':'try again.'));}
+ finally{button.disabled=false;}
+});
+
 // The switch appears only when there is something to show.
 function renderMap(rows){
  const judged=rows.filter(r=>analysis?.stocks.has(r.key));

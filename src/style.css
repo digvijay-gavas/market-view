@@ -419,6 +419,7 @@ button.quiet{min-height:32px;padding:4px 10px;font-size:12px;background:transpar
 .map-row{cursor:pointer}.map-hit{fill:transparent}.map-row:hover .map-hit,.map-row:focus-visible .map-hit{fill:#ffffff12}.map-row:focus{outline:none}
 .ring-dialog{width:min(420px,calc(100vw - 32px))}
 .ring-big{display:block;width:100%;max-width:340px;margin:0 auto}.ring-big>text{fill:var(--text);font-size:11px}
+.ring-signal,.signal-banner{border:1px solid #3a474c;border-radius:10px;padding:8px 10px;margin:8px 0}.ring-signal p,.signal-banner p{margin:2px 0}.ring-signal[hidden],.signal-banner[hidden],.alerts-row[hidden]{display:none}.ring-signal-title{font-weight:700}.ring-checked{display:flex;align-items:center;justify-content:space-between}.alerts-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
 .ring-when{margin:4px 0 0;text-align:center;font-weight:700}.ring-price{margin:0;text-align:center}
 .ring-controls{display:flex;align-items:center;gap:8px;margin:8px 0}.ring-controls input{flex:1;min-width:0;padding:0}.ring-controls[hidden],.ring-strip[hidden]{display:none}
 .ring-strip{display:flex;gap:2px;overflow-x:auto}

@@ -37,11 +37,13 @@ export async function scheduledRun(home=defaultHome()){
  let historyResult=null;if(daily.due)try{const {history}=await import('./worker.mjs');historyResult=await history(home);}catch(error){historyResult={error:String(error.message||error)};}
  // A few holdings a day, inside the Windows task's time limit (ARC-0007). config.analysis: false stops it.
  let analysisResult=null;if(daily.due&&config.analysis!==false)try{const {analyse}=await import('./analyse.mjs');analysisResult=await analyse(home,{limit:2,budgetMs:6*60000});}catch(error){analysisResult={error:String(error.message||error).slice(0,80)};}
- return {ran:result.ran,reason:result.reason,daily:daily.due,history:historyResult,analysis:analysisResult};
+ // Buy more and exit signals, every 5 minutes in market hours (ARC-0008). config.signals: false stops it.
+ let signalResult=null;try{const {signals}=await import('./signals.mjs');signalResult=await signals(home);}catch(error){signalResult={error:String(error.message||error).slice(0,80)};}
+ return {ran:result.ran,reason:result.reason,daily:daily.due,history:historyResult,analysis:analysisResult,signals:signalResult};
 }
 export async function main(args=process.argv.slice(2)){
  const command=args[0]||'help',home=outsideRepo(option(args,'home',defaultHome())),configPath=join(home,'config.json');
- if(command==='help'){console.log('collector init | pin ACCOUNT | login ACCOUNT | run [--force] [--positions-now] [--dry-run] | scheduled | status | enable | disable | install | analyse [--limit N|--all] [--only slug,slug] | export FILE | import FILE\nGoogle sign-in, the admin page and the scheduled task belong to View Back (npm run admin).\nAll commands accept --home PRIVATE_DIRECTORY. Secrets are entered through masked terminal prompts, never CLI arguments.');return;}
+ if(command==='help'){console.log('collector init | pin ACCOUNT | login ACCOUNT | run [--force] [--positions-now] [--dry-run] | scheduled | status | enable | disable | install | analyse [--limit N|--all] [--only slug,slug] | signals | alerts-key | alerts-test | export FILE | import FILE\nGoogle sign-in, the admin page and the scheduled task belong to View Back (npm run admin).\nAll commands accept --home PRIVATE_DIRECTORY. Secrets are entered through masked terminal prompts, never CLI arguments.');return;}
  if(command==='init'){
   if(await readJSON(configPath,null))throw new Error('CONFIG_ALREADY_EXISTS');await protectHome(home);
   const accounts=String(option(args,'accounts','self')).split(',').map(id=>({id:id.trim(),enabled:true}));
@@ -49,6 +51,9 @@ export async function main(args=process.argv.slice(2)){
   const vault=await new Vault(home).open(true);await vault.save();await atomicJSON(configPath,config);console.log('Initialized encrypted collector state:',home);return;
  }
  if(command==='analyse'){const {analyse}=await import('./analyse.mjs'),limit=option(args,'limit',''),only=option(args,'only','');console.log(JSON.stringify(await analyse(home,{limit:args.includes('--all')?Infinity:Number(limit)||3,only:only?only.split(','):null,log:line=>console.log(line)})));return;}
+ if(command==='signals'){const {signals}=await import('./signals.mjs');console.log(JSON.stringify(await signals(home,{force:true})));return;}
+ if(command==='alerts-key'){const {publishPushKey}=await import('./signals.mjs');console.log(JSON.stringify(await publishPushKey(home)));return;}
+ if(command==='alerts-test'){const {testPush}=await import('./signals.mjs');console.log(JSON.stringify(await testPush(home)));return;}
  if(command==='scheduled'){console.log(JSON.stringify(await scheduledRun(home)));return;}
  if(command==='script'){const {scriptCommand}=await import('./script-cli.mjs');console.log(JSON.stringify(await scriptCommand(home,args.slice(1)),null,2));return;}
  if(command==='core'){const {coreList}=await import('./worker.mjs');console.log(JSON.stringify(await coreList(home),null,2));return;}

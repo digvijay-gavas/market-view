@@ -2,6 +2,7 @@
 // named map. The ring's parts keep fixed places, growth centred at the top; the four boxes in the
 // middle show where the stock sits on the map. Judging is in analysis.js.
 import {PARTS,VERDICTS,strength,place,quarterLabel,daysAgo} from './analysis.js';
+import {SIGNAL_WORDS,aiWords,minutesAgo} from './signals.js';
 const NS='http://www.w3.org/2000/svg';
 const svg=(name,attrs={},value)=>{const e=document.createElementNS(NS,name);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);if(value!==undefined)e.textContent=value;return e;};
 const el=(tag,value='',cls='')=>{const e=document.createElement(tag);if(value!=='')e.textContent=value;if(cls)e.className=cls;return e;};
@@ -52,7 +53,7 @@ export function ringButton(entry,gap,name,open,mark=null){
 
 // The card: the ring large and labelled, then over past quarters, then each part's reason.
 // `entries` oldest first; `gap` is today's price against its 200-day average. Returns a stop function.
-export function fillRingCard({head,body},{name,entries,gap,notes}){
+export function fillRingCard({head,body},{name,entries,gap,notes,signals}){
  head.replaceChildren(el('h3',name),el('p','How the business is doing','fine'));
  const steps=entries.map((e,i)=>({entry:e,label:quarterLabel(e.period)+' quarter',short:quarterLabel(e.period),gap:i===entries.length-1?gap:e.priceGap??null}));
  let at=steps.length-1,timer=null;const opened=new Set();
@@ -60,7 +61,8 @@ export function fillRingCard({head,body},{name,entries,gap,notes}){
  const big=svg('svg',{viewBox:'0 0 300 164',class:'ring-big'});
  PARTS.forEach((p,i)=>{const a=i*step,x=150+Math.sin(a)*68;big.append(svg('text',{x:x.toFixed(0),y:(86-Math.cos(a)*66).toFixed(0),class:'ring-name','data-part':p.id,'text-anchor':Math.abs(Math.sin(a))<.1?'middle':Math.sin(a)>0?'start':'end'},p.name));});
  // Today's plan is shown on the latest quarter only.
- const markAt=i=>i===steps.length-1&&notes?.plan()?{plan:notes.plan(),ready:false}:null;
+ // The arrow needs a signal that Claude agreed with.
+ const markAt=i=>{const plan=i===steps.length-1&&notes?.plan();return plan?{plan,ready:signals?.ready(plan)===true}:null;};
  const ring=ringIcon(steps[at].entry.parts,steps[at].gap,102,markAt(at));ring.setAttribute('x',99);ring.setAttribute('y',31);big.append(ring);
  const when=el('p','','ring-when'),price=el('p','','fine ring-price'),parts=el('div','','ring-parts'),strip=el('div','','ring-strip');
  const play=el('button','','quiet'),slider=el('input');play.type='button';slider.type='range';slider.min=0;slider.max=steps.length-1;slider.setAttribute('aria-label','Quarter');
@@ -93,9 +95,28 @@ export function fillRingCard({head,body},{name,entries,gap,notes}){
  });
  for(const label of big.querySelectorAll('.ring-name'))label.addEventListener('click',()=>{const row=parts.querySelector('[data-part="'+label.dataset.part+'"]');row.open=true;row.scrollIntoView({behavior:'smooth',block:'nearest'});});
  slider.addEventListener('input',()=>{stop();at=Number(slider.value);paint();});
- body.replaceChildren(big,when,price,...(notes?[planBox(notes,paint)]:[]),controls,strip,parts,el('p','Green good, thin amber middling, broken red weak, grey not judged. Right box: stronger business; top box: price above its 200-day average. This describes the business; it does not say buy or sell.','fine'));
+ body.replaceChildren(big,when,price,...(signals?[signalBox(signals,()=>notes?.plan(),paint)]:[]),...(notes?[planBox(notes,paint)]:[]),controls,strip,parts,el('p','Green good, thin amber middling, broken red weak, grey not judged. Right box: stronger business; top box: price above its 200-day average. This describes the business; it does not say buy or sell.','fine'));
  if(notes)body.append(noteBox(notes));
  paint();return stop;
+}
+
+// What the PC's last check says for a planned holding. signals: {state():{checkedAt,stock}, ready(plan), reload()}
+function signalBox(signals,plan,changed){
+ const box=el('div','','ring-signal');
+ function paint(){
+  const {checkedAt,stock}=signals.state(),wanted=plan();box.hidden=!wanted;if(!wanted)return;
+  const mine=stock?.plan===wanted?stock:null,s=mine?.signal,lines=[];
+  if(s){
+   lines.push(el('p',SIGNAL_WORDS[s.kind],'ring-signal-title'),el('p',s.why));
+   if(s.moment)lines.push(el('p',s.moment+'.'));
+   lines.push(el('p',aiWords(s.ai)+(s.ai?' ('+minutesAgo(s.ai.at)+'): '+s.ai.why:''),s.ai?.agree?'':'ring-flag'));
+  }else lines.push(el('p',mine?.error?'Its price could not be read at the last check.':mine?'No signal yet.':'Not checked yet: the PC picks a new plan up at its next check.'));
+  const again=el('button','Refresh','quiet');again.type='button';
+  again.addEventListener('click',async()=>{again.disabled=true;await signals.reload();changed();paint();});
+  const foot=el('p',checkedAt?'Checked '+minutesAgo(checkedAt):'The PC has not checked yet','fine ring-checked');foot.append(again);
+  box.replaceChildren(...lines,foot);
+ }
+ paint();signals.repaint=()=>{paint();};return box;
 }
 
 // Buy more, exit or no plan. plan() is '' when there is none.
@@ -111,7 +132,7 @@ function planBox(notes,changed){
  function paint(){
   const plan=notes.plan();
   choices.forEach(b=>{b.disabled=!notes.canWrite;b.setAttribute('aria-pressed',String(b.dataset.plan===plan));});
-  if(!status.textContent||status.textContent==='Saving…')status.textContent=plan?'A dot marks a plan. The arrow for “time has come” needs your rule, which is not set yet.':'';
+  if(!status.textContent||status.textContent==='Saving…')status.textContent=plan?'A dot marks a plan; it turns into an arrow when a signal is confirmed.':'';
  }
  row.append(el('span','Your plan','fine'),...choices);box.append(row,status);paint();return box;
 }
