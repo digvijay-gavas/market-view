@@ -506,16 +506,30 @@ function showSignals(){
  const live=[...signalDoc?.stocks||[]].filter(([slug,s])=>s.signal&&planFor(comments?.plans,slug)===s.plan);
  box.hidden=!live.length;
  box.replaceChildren(...live.map(([,s])=>text('p',(s.name||'A holding')+': '+SIGNAL_WORDS[s.signal.kind]+(s.signal.ai?.agree?'':' (unconfirmed)'))),...(live.length?[text('p','Checked '+minutesAgo(signalDoc.checkedAt),'fine')]:[]));
- $('alerts-row').hidden=!signalDoc?.publicKey||!('serviceWorker' in navigator)||!('PushManager' in window)||cloudCache?.writeEnabled!==true;
+ showAlertsSetting();
+}
+// Always shown: when alerts cannot be turned on here, it says why.
+function showAlertsSetting(){
+ const why=!('serviceWorker' in navigator)||!('PushManager' in window)?'This browser has no support for push alerts.'
+  :cloudCache?.writeEnabled!==true?'This sign-in cannot save to Drive. Disconnect, sign in again and allow the file access it asks for.'
+  :!signalDoc?.publicKey?'Not ready: the alert key from the collector PC could not be read yet.':'';
+ $('alerts-row').hidden=false;$('alerts-on').disabled=Boolean(why);
+ if(why||$('alerts-on').dataset.blocked)$('alerts-state').textContent=why;
+ $('alerts-on').dataset.blocked=why?'1':'';
 }
 async function refreshSignals(){if(!store||!cloudCache)return;await loadSignals(store.root.id);renderPositions();openSignals?.repaint?.();}
 setInterval(()=>{if(store&&document.visibilityState==='visible')refreshSignals();},60000);
+// Not serviceWorker.ready: the worker's scope is src/, so this page is never inside it and ready never resolves.
+async function activeWorker(registration){
+ for(let i=0;i<50&&!registration.active;i++)await new Promise(resolve=>setTimeout(resolve,200));
+ if(!registration.active)throw new Error('WORKER_NOT_ACTIVE');
+}
 // Turns this device on for alerts: the browser gives a push address, saved where the PC reads it.
 $('alerts-on').addEventListener('click',async()=>{
  const button=$('alerts-on'),say=t=>{$('alerts-state').textContent=t;};button.disabled=true;
  try{
   if(await Notification.requestPermission()!=='granted')return say('Notifications are blocked for this site in the browser.');
-  const registration=await navigator.serviceWorker.register('./src/push-sw.js');await navigator.serviceWorker.ready;
+  const registration=await navigator.serviceWorker.register('./src/push-sw.js');await activeWorker(registration);
   const key=Uint8Array.from(atob(signalDoc.publicKey.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
   const subscription=(await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key})).toJSON();
   const mv=await cloudCache.mvFolder(store.root.id);if(!mv)throw new Error('NO_FOLDER');

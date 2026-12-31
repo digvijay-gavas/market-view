@@ -111,6 +111,8 @@ window.fetch=async function(input,options){
  if(usageMode&&url.pathname==='/drive/v3/files'&&options.method==='POST'&&JSON.parse(options.body).parents?.[0]==='usage-folder'){children['usage-folder'].push(file('usage-me',JSON.parse(options.body).name));return Response.json({id:'usage-me'});}
  if(url.pathname==='/drive/v3/files'&&options.method==='POST'&&JSON.parse(options.body).name==='_market-view-comments.json'){children['mv-data'].push(file('comments-copy','_market-view-comments.json'));return Response.json({id:'comments-copy'});}
  if(url.pathname==='/upload/drive/v3/files/comments-copy'&&options.method==='PATCH'){docs['comments-copy']=JSON.parse(options.body);return Response.json({id:'comments-copy'});}
+ if(url.pathname==='/drive/v3/files'&&options.method==='POST'&&JSON.parse(options.body).name==='_market-view-push.json'){children['mv-data'].push(file('push-copy','_market-view-push.json'));return Response.json({id:'push-copy'});}
+ if(url.pathname==='/upload/drive/v3/files/push-copy'&&options.method==='PATCH'){docs['push-copy']=JSON.parse(options.body);window.syntheticPush=docs['push-copy'];return Response.json({id:'push-copy'});}
  if(url.pathname==='/drive/v3/files'&&options.method==='POST'){
   const metadata=JSON.parse(options.body);if(metadata.parents?.[0]!=='synthetic-root'&&!(usageMode&&metadata.parents?.[0]==='mv-data'))throw new Error('Unexpected fixture write');
   appCacheFile={id:'synthetic-cache',name:metadata.name,size:'1000',mimeType:'application/json',parents:['synthetic-root'],capabilities:{canEdit:true}};if(typeof localStorage!=='undefined')localStorage.setItem('marketView.syntheticCacheName',metadata.name);return Response.json({id:'synthetic-cache'});
