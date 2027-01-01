@@ -41,7 +41,18 @@ test('Nifty line is rebased to 1.00 on the first charted day, using the last clo
  assert.deepEqual(benchmarkSeries({},['2026-10-05']),[]);
  const pts=['2026-09-01','2026-10-15','2026-11-20','2026-12-01'].map((date,i)=>({date,value:1+i/100}));
  assert.equal(rangeStart(pts,30),'2026-11-20');assert.equal(rangeStart(pts,null),'2026-09-01');
- assert.deepEqual(availableRanges(pts),['1M','All'],'only ranges shorter than the history');
+ assert.deepEqual(availableRanges(pts),['1W','1M','All'],'only ranges shorter than the history');
+ const long=['2021-03-01','2024-06-01','2026-01-01','2026-11-27','2026-12-01'].map(date=>({date,value:1}));
+ assert.deepEqual(availableRanges(long),['1W','1M','3M','6M','YTD','1Y','2Y','3Y','5Y','All']);
+ assert.equal(rangeStart(long,'ytd'),'2026-01-01');assert.equal(rangeStart(long,7),'2026-11-27');
+ assert.ok(!availableRanges([{date:'2025-12-30',value:1},{date:'2027-01-01',value:1}]).includes('YTD'),'one day is not a line');
  const g=chartGeometry(pts,{base:1,others:[pts.map(p=>({date:p.date,value:2}))]});
  assert.ok(g.series[0].path.startsWith('M'));assert.ok(g.ticks.at(-1).v>=2,'scale covers the benchmark too');
+});
+test('month labels thin out to fit the chart',async()=>{
+ const {thinMonths}=await import('../src/history.js');
+ const months=Array.from({length:72},(_,i)=>(2021+Math.floor(i/12))+'-'+String(i%12+1).padStart(2,'0')+'-01');
+ assert.equal(thinMonths(months.slice(0,5),6).length,5);
+ assert.deepEqual(thinMonths(months.slice(0,12),4),['2021-01-01','2021-04-01','2021-07-01','2021-10-01']);
+ assert.deepEqual(thinMonths(months,6),months.filter(d=>d.slice(5,7)==='01'));
 });

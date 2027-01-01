@@ -562,3 +562,17 @@ html:not(.saved-view) body:has(.login:not([hidden])) .status.error{text-align:ce
 @keyframes splash-turn{to{transform:rotate(360deg)}}
 @keyframes splash-beat{50%{transform:scale(.9)}}
 @media(prefers-reduced-motion:reduce){#splash img,#splash::after{animation:none}}
+/* The chart's controls: the measure as two text tabs on its left edge, the time ranges as one
+   strip under it, as wide as the graph. */
+.history-card{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(190px,1fr) auto auto auto}
+.history-card .history-head{grid-area:1/1;justify-content:flex-start}
+.history-card .history-chart{grid-area:2/1}
+.history-card #history-range{grid-area:3/1;align-self:stretch;display:flex;width:100%;border:0;border-radius:0;background:transparent;padding:0;border-top:1px solid var(--line)}
+.history-card #history-range:empty{display:none}
+.history-card #history-legend{grid-area:4/1}
+.history-card #history-note{grid-area:5/1}
+.history-card #history-range button{flex:1 1 0;min-width:0;height:32px;min-height:32px;padding:0;border-radius:8px;font-size:11px;background:transparent;color:var(--muted)}
+.history-card #history-range button[aria-checked="true"]{background:#1f2a27;color:var(--accent)}
+.history-card #history-metric{border:0;border-radius:0;background:transparent;padding:0;gap:18px}
+.history-card #history-metric button{height:28px;min-height:28px;padding:0;border-radius:0;border-bottom:2px solid transparent;background:transparent;color:var(--muted);font-size:13px}
+.history-card #history-metric button[aria-checked="true"]{color:var(--text);border-bottom-color:var(--accent)}

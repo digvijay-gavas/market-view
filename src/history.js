@@ -42,7 +42,7 @@ export function chartGeometry(points,{width=640,height=200,pad={l:44,r:12,t:12,b
  const xy=points.map(p=>[x(p.date),y(p.value)]);
  const series=others.map(list=>{const pts=list.filter(p=>num(p.value)).map(p=>[x(p.date),y(p.value)]);return {xy:pts,path:pts.length>1?'M'+pts.map(([a,b])=>a.toFixed(1)+','+b.toFixed(1)).join('L'):''};});
  return {width,height,pad,series,ticks:ticks.map(v=>({v,y:y(v),base:Math.abs(v-base)<1e-9})),zero:y(base),xy,path:'M'+xy.map(([a,b])=>a.toFixed(1)+','+b.toFixed(1)).join('L'),
-  months:monthTicks(points[0].date,points.at(-1).date).map(d=>({d,x:x(d)}))};
+  months:thinMonths(monthTicks(points[0].date,points.at(-1).date),Math.floor((width-pad.l-pad.r)/48)).map(d=>({d,x:x(d)}))};
 }
 function niceStep(raw){const p=10**Math.floor(Math.log10(raw)),n=raw/p;return (n<=1?1:n<=2?2:n<=5?5:10)*p;}
 function monthTicks(from,to){
@@ -51,16 +51,26 @@ function monthTicks(from,to){
  return out;
 }
 
+// Every month while there is room; otherwise every 2nd, 3rd, 6th month or January of every nth year.
+export function thinMonths(months,room){
+ const index=d=>+d.slice(0,4)*12+ +d.slice(5,7)-1;
+ for(const step of [1,2,3,6,12,24,36,60]){const kept=months.filter(d=>index(d)%step===0);if(kept.length<=Math.max(1,room))return kept;}
+ return [];
+}
+
 // Time ranges for the chart; a range is offered only when the history is longer than it.
-export const RANGES=[['1M',30],['3M',91],['6M',182],['1Y',365],['All',null]];
+// 'ytd' counts from 1 January of the newest day's year.
+export const RANGES=[['1W',7],['1M',30],['3M',91],['6M',182],['YTD','ytd'],['1Y',365],['2Y',730],['3Y',1095],['5Y',1826],['All',null]];
 export function rangeStart(points,days){
  if(!points.length||!days)return points[0]?.date;
- const from=new Date(Date.parse(points.at(-1).date)-days*86400000).toISOString().slice(0,10);
+ const last=points.at(-1).date,from=days==='ytd'?last.slice(0,4)+'-01-01':new Date(Date.parse(last)-days*86400000).toISOString().slice(0,10);
  return points.find(p=>p.date>=from)?.date;
 }
 export function availableRanges(points){
  if(points.length<2)return ['All'];const span=(Date.parse(points.at(-1).date)-Date.parse(points[0].date))/86400000;
- return RANGES.filter(([,d])=>d===null||span>d).map(([k])=>k);
+ // This year so far needs an earlier day to leave out, and two days of its own to draw.
+ const year=points.at(-1).date.slice(0,4),ytd=points[0].date<year&&points.filter(p=>p.date>=year).length>1;
+ return RANGES.filter(([,d])=>d===null||(d==='ytd'?ytd:span>d)).map(([k])=>k);
 }
 // Benchmark (Nifty 50) rebased to 1.00 on the first charted day: the close on or before each date
 // divided by the close on or before the first date.
