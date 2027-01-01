@@ -630,7 +630,7 @@ button[role=switch][aria-checked=true]{background:var(--accent)}button[role=swit
 .link-card button{display:flex;align-items:center;gap:10px;width:100%;min-height:46px;padding:0;border:0;border-radius:0;background:transparent;text-align:left;color:var(--accent)}.link-card button span{flex:1;color:var(--text)}.link-card button b{color:var(--muted)}
 #usage-dialog h3,#help-dialog h3{margin:0;font-size:18px}
 .usage-members{display:grid;gap:10px;margin:10px 0 16px}
-.member{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:4px 0;border:0;background:transparent;text-align:left}.member[aria-pressed=true]{background:#1f2a27}
+.usage-member{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:4px 0;border:0;background:transparent;text-align:left}.usage-member[aria-pressed=true]{background:#1f2a27}
 .member-face{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:50%;background:#2a6b55;font-style:normal;font-weight:700}
 .member-mid{display:grid;flex:1;min-width:0;gap:4px}.member-line{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;font-size:13px}.member-line .side-track{flex:1;height:6px}.member-line .side-track i{background:var(--accent)}
 .ico{flex:none}.ico path{fill:none;stroke:var(--accent);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}

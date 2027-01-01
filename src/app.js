@@ -97,7 +97,7 @@ function renderUsage(){
  $('usage-note').textContent=!s.members.length?'No visits logged yet.':!usageLog.canWrite?'Your visits are not saved: this sign-in is read-only.':usageLog.lastError?'Your latest visit could not be saved.':'';
  const max=Math.max(1,...s.members.map(m=>m.activeMs));
  for(const m of s.members){
-  const row=text('button','','member'),face=text('i',m.name.slice(0,1).toUpperCase(),'member-face'),mid=text('span','','member-mid'),track=text('span','','side-track'),fill=text('i');row.type='button';
+  const row=text('button','','usage-member'),face=text('i',m.name.slice(0,1).toUpperCase(),'member-face'),mid=text('span','','member-mid'),track=text('span','','side-track'),fill=text('i');row.type='button';
   fill.style.width=(m.activeMs/max*100).toFixed(1)+'%';track.append(fill);
   const top=text('span','','member-line');top.append(text('strong',m.name+(m.id===me?' (you)':'')),text('span',m.lastSeen?ago(m.lastSeen):'—','fine'));
   const bottom=text('span','','member-line');bottom.append(track,text('span',duration(m.activeMs),'fine'));mid.append(top,bottom);
