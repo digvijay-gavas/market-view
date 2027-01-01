@@ -1151,14 +1151,17 @@ async function openSaved(){
  const started=token;
  if(!await openFolder(selectedRoot)&&!store&&token===started)await findFolders(true);
 }
+// The splash covers the moment in which the saved copy is read, before there is a screen to show.
+const opening=on=>document.documentElement.classList.toggle('opening',on);
 function initializePortfolio(){
+ opening(true);
  const clientId=$('client-id').value.trim(),previousSession=restoreSession(clientId);
  if(previousSession)activateSession(previousSession);
  else{$('connect-panel').hidden=false;status('Connect Google Drive to load your Market data automatically.');}
  paintSaved(clientId).catch(()=>{}).then(()=>{
-  if(!previousSession||!token)return;
+  if(!previousSession||!token)return opening(false);
   if(!store)status('Restoring your dashboard from Google Drive…');
-  $('folder-panel').hidden=true;openSaved();
+  $('folder-panel').hidden=true;openSaved();opening(false);   // a first load keeps the splash up itself
  });
 }
 function unlocked(clientId){
@@ -1215,7 +1218,7 @@ const rememberedClient=oauthConfig?restoreUnlock():null;
 // With a passkey, a new tab asks for the fingerprint even within the day: it brings the Google session back.
 if(rememberedClient&&(!hasPasskey()||restoreSession(rememberedClient)))unlocked(rememberedClient);
 else if(oauthConfig){
- $('connect-panel').hidden=true;$('unlock-panel').hidden=false;$('passkey-unlock').hidden=!hasPasskey();
+ opening(false);$('connect-panel').hidden=true;$('unlock-panel').hidden=false;$('passkey-unlock').hidden=!hasPasskey();
  status(hasPasskey()?'Use your fingerprint, or your PIN.':'Enter your app PIN to continue.');
  // Not straight after Lock: that would undo it with one touch of a prompt nobody asked for.
  let locked=false;try{locked=sessionStorage.getItem('marketView.locked')==='1';}catch{}

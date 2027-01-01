@@ -446,9 +446,6 @@ html:not(.saved-view) body:has(.login:not([hidden])) .status.error{text-align:ce
 @media(max-width:700px){.card.login:not([hidden]){position:fixed;left:0;right:0;bottom:0;z-index:5;max-width:none;margin:0;max-height:100dvh;overflow:auto;border-radius:20px 20px 0 0;padding-bottom:calc(18px + env(safe-area-inset-bottom))}}
 #connect.google:hover{background:#fff;color:#1f1f1f;border-color:#fff}
 /* Loading the first dashboard: the icon and the bar. A saved dashboard is drawn before the check ends, so it takes over at once. */
-.initial-loading body:has(#dashboard[hidden]) :is(.topbar,.intro,footer,.live-status,.status:not(.error),.load-progress label){display:none}
-.initial-loading body:has(#dashboard[hidden]) main::before{content:'';display:block;width:132px;height:132px;margin:28vh auto 32px;background:url(icon-192.png) center/contain no-repeat}
-.initial-loading body:has(#dashboard[hidden]) .load-progress{max-width:220px;margin:0 auto}
 .brand img{display:block;border-radius:9px}
 .view-panel{padding-bottom:76px}
 /* Front page (VB-026): a ring, one signal line, small tiles and the chart. */
@@ -556,3 +553,12 @@ html:not(.saved-view) body:has(.login:not([hidden])) .status.error{text-align:ce
 .saved-view #connect-panel.card.login:not([hidden]){position:static;flex:none;min-height:0;margin:0 auto;padding:0;border:0;background:transparent;width:auto;max-width:360px;overflow:visible}
 .saved-view #connect.google{min-height:36px;padding:5px 16px;font-size:13px;width:auto;margin:0 auto}
 .saved-view #intro,.saved-view #refresh,.saved-view #change-folder{display:none}
+/* Between screens: the logo with a turning ring. It appears at once, so nothing half-built
+   shows behind it, and fades into the screen that follows. */
+#splash{position:fixed;inset:0;z-index:30;display:grid;place-items:center;background:var(--bg);opacity:0;visibility:hidden;transition:opacity .3s,visibility .3s}
+.opening #splash,.initial-loading body:has(#dashboard[hidden]) #splash{opacity:1;visibility:visible;transition:none}
+#splash img{grid-area:1/1;border-radius:26px;animation:splash-beat 1.2s ease-in-out infinite}
+#splash::after{content:'';grid-area:1/1;width:172px;height:172px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--accent);animation:splash-turn 1s linear infinite}
+@keyframes splash-turn{to{transform:rotate(360deg)}}
+@keyframes splash-beat{50%{transform:scale(.9)}}
+@media(prefers-reduced-motion:reduce){#splash img,#splash::after{animation:none}}
