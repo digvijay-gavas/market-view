@@ -436,9 +436,9 @@ button.quiet{min-height:32px;padding:4px 10px;font-size:12px;background:transpar
 .finger{width:76px;height:76px;padding:0;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--accent);border-color:var(--accent)}
 .google{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:52px;border-radius:26px;background:#fff;color:#1f1f1f;border-color:#fff;font-weight:600}
 /* Signing in shows the app's icon and the controls, nothing else. Errors still show. */
-body:has(.login:not([hidden])) :is(.topbar,.intro,footer,.live-status,.status:not(.error)){display:none}
-body:has(.login:not([hidden])) main::before{content:'';display:block;width:132px;height:132px;margin:9vh auto 24px;background:url(icon-192.png) center/contain no-repeat}
-body:has(.login:not([hidden])) .status.error{text-align:center}
+html:not(.saved-view) body:has(.login:not([hidden])) :is(.topbar,.intro,footer,.live-status,.status:not(.error)){display:none}
+html:not(.saved-view) body:has(.login:not([hidden])) main::before{content:'';display:block;width:132px;height:132px;margin:9vh auto 24px;background:url(icon-192.png) center/contain no-repeat}
+html:not(.saved-view) body:has(.login:not([hidden])) .status.error{text-align:center}
 #connect.google{justify-content:center}
 .google span{margin:0;float:none}
 .ring-mark .mark-hollow.mark-buy,.ring-mark .mark-hollow.mark-exit{fill:none;stroke-width:1.6;stroke-linejoin:round}.ring-mark .mark-hollow.mark-buy{stroke:#3ddc84}.ring-mark .mark-hollow.mark-exit{stroke:#ff5a4e}
@@ -552,3 +552,7 @@ body:has(.login:not([hidden])) .status.error{text-align:center}
 @media(prefers-reduced-motion:reduce){.bubble .bubble-item{transition:none}}
 /* Last, so it wins: on a phone the bubble sits above the bottom tabs. */
 @media(max-width:700px){.bubble{bottom:calc(68px + env(safe-area-inset-bottom))}}
+/* The saved screen while signed out of Google (ARC-0010): the sign-in is one slim button above it. */
+.saved-view #connect-panel.card.login:not([hidden]){position:static;flex:none;min-height:0;margin:0 auto;padding:0;border:0;background:transparent;width:auto;max-width:360px;overflow:visible}
+.saved-view #connect.google{min-height:36px;padding:5px 16px;font-size:13px;width:auto;margin:0 auto}
+.saved-view #intro,.saved-view #refresh,.saved-view #change-folder{display:none}

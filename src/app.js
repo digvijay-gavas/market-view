@@ -16,7 +16,9 @@ import {SIGNALS_FILE,PUSH_FILE,SIGNAL_WORDS,validSignals,minutesAgo} from './sig
 import {ringButton,fillRingCard,drawMap} from './analysis-view.js';
 import {holdingPeriod,periodLabel,dayFromTrend,groupHoldings,matchCore,validCore,CORE_FILE} from './holding-detail.js';
 import {GROUPS_FILE,validGroups,matchGroups,planetName} from './groups.js';
-import {PortfolioCache,samePortfolio} from './cache.js';
+import {samePortfolio} from './cache.js';
+import {savedCache,readSide,loadSide} from './saved.js';
+import {BackStack} from './back.js';
 import {shortMoney,split,ringArcs,todayMove} from './home.js';
 import {bubbleActions,setupBubble} from './bubble.js';
 import {buildPortfolio,numeric} from './model.js';
@@ -163,9 +165,24 @@ function clearData() {
   $('holdings-title').textContent='Holdings';
   for(const id of ['refresh','load-folder','find-folders'])$(id).disabled=false;
 }
-function disconnect(message='Disconnected. Portfolio data has been cleared.') {
+let wipes=0;
+// Google access ending (hourly, or before a new sign-in) leaves the saved screen up (ARC-0010).
+function endSession(message) {
   saveVisit();visit=null;usageLog=null;usageDocs=null;usageMember=null;usageSaved='';renderUsage();
-  refreshSchedule.stop();clearTimeout(expireTimer);portfolioCache?.clear();portfolioCache=null;clearSession();keepForPasskey(null);clearData();token=null;expiry=0;sessionRemembered=false;$('disconnect').hidden=true;$('connect-panel').hidden=false;$('connect').disabled=false;status(message);
+  refreshSchedule.stop();clearTimeout(expireTimer);clearSession();keepForPasskey(null);
+  generation++;controller?.abort();controller=null;reader=null;cloudCache=null;busy=false;token=null;expiry=0;sessionRemembered=false;historyRoot=null;
+  $('load-progress').hidden=true;document.documentElement.classList.remove('initial-loading');
+  for(const id of ['refresh','load-folder','find-folders','connect'])$(id).disabled=false;
+  $('folder-panel').hidden=true;$('connect-panel').hidden=false;$('disconnect').hidden=!store;
+  if(store){$('dashboard').hidden=false;$('alerts-on').disabled=true;}
+  signedOutView(Boolean(store));status(message);
+}
+function signedOutView(saved){document.documentElement.classList.toggle('saved-view',saved);$('connect').querySelector('span').textContent=saved?'Sign in to update':'Continue with Google';}
+// Disconnect by choice: also forget the copy this device kept.
+function disconnect(message='Disconnected. Portfolio data has been cleared.') {
+  wipes++;endSession(message);
+  const clientId=$('client-id').value.trim();if(clientId)(portfolioCache||savedCache(clientId)).clear();portfolioCache=null;
+  clearData();signedOutView(false);$('disconnect').hidden=true;status(message);
 }
 // Disconnect by choice also asks Google which account next time.
 $('disconnect').addEventListener('click',()=>{closeAppMenu();forgetUnlock();signedInBefore(false);try{localStorage.removeItem(ACCOUNT_KEY);}catch{}disconnect();});
@@ -182,7 +199,7 @@ async function rememberAccount(accessToken){
 }
 $('connect').addEventListener('click',()=>{
   // Every authorization is an account switch boundary. Clear old data before opening Google.
-  disconnect('Opening Google account selection…');
+  endSession('Opening Google account selection…');
   const clientId=$('client-id').value.trim();
   if(!/^[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$/.test(clientId))return status('Enter the public client ID of a Google Web application OAuth client.',true);
   if(!window.google?.accounts?.oauth2)return status('Google Identity Services did not load. Check your connection or browser content blocker, then try again.',true);
@@ -193,19 +210,19 @@ $('connect').addEventListener('click',()=>{
       $('connect').disabled=false;
       if(response.error||!response.access_token)return status('Google authorization was not completed. Try connecting again.',true);
       if(!google.accounts.oauth2.hasGrantedAllScopes(response,READ_SCOPE)&&!google.accounts.oauth2.hasGrantedAllScopes(response,CACHE_SCOPE))return status('Drive read-only permission is required to read the existing store.',true);
-      activateSession({clientId,accessToken:response.access_token,expiresAt:Date.now()+Number(response.expires_in||3600)*1000,rootId:'',sharedCacheWriter:google.accounts.oauth2.hasGrantedAllScopes(response,CACHE_SCOPE)});freshSignIn=true;signedInBefore(true);rememberAccount(response.access_token);offerPasskey();
-      status('Connected. Finding your Market data…');findFolders(true);
+      activateSession({clientId,accessToken:response.access_token,expiresAt:Date.now()+Number(response.expires_in||3600)*1000,rootId:selectedRoot||'',sharedCacheWriter:google.accounts.oauth2.hasGrantedAllScopes(response,CACHE_SCOPE)});freshSignIn=true;signedInBefore(true);rememberAccount(response.access_token);offerPasskey();
+      status('Connected. Finding your Market data…');openSaved();
     },error_callback:()=>{if(attempt===generation){$('connect').disabled=false;status('The Google popup was closed or blocked. Allow popups and try again.',true);}}
   });
   try {client.requestAccessToken({prompt:signedInBefore()?'':'select_account'});}catch{ $('connect').disabled=false;status('Could not open Google authorization. Check this site’s authorized JavaScript origin in Google Cloud.',true); }
 });
 async function action(work) {
   if(busy)return;
-  if(!reader||Date.now()>=expiry){disconnect('Connect to Google Drive to continue.');return;}
+  if(!reader||Date.now()>=expiry){endSession('Connect to Google Drive to continue.');return;}
   const attempt=generation;busy=true;
   document.documentElement.classList.toggle('initial-loading',!store);loading('Finding your saved portfolio…',5);
   for(const id of ['refresh','load-folder','find-folders'])$(id).disabled=true;
-  try {await work(attempt);}catch(e){if(attempt!==generation||e.name==='AbortError')return;if(e.authExpired)disconnect(e.message);else {if(!store)$('folder-panel').hidden=false;status(e.message||'Could not load Drive data.',true);}}
+  try {await work(attempt);}catch(e){if(attempt!==generation||e.name==='AbortError')return;if(e.authExpired)endSession(e.message);else {if(!store)$('folder-panel').hidden=false;status(e.message||'Could not load Drive data.',true);}}
   finally{if(attempt===generation){busy=false;$('load-progress').hidden=true;document.documentElement.classList.remove('initial-loading');for(const id of ['refresh','load-folder','find-folders'])$(id).disabled=false;}}
 }
 function displayStore(result,id,views){
@@ -243,7 +260,7 @@ async function openFolder(id,force=false) {
     if(cloud.writeEnabled&&!reuseSharedCache(saved,{signature}))await publish();
     if(attempt!==generation)return;
     await cache?.set('portfolio:'+id,cached);if(attempt!==generation)return;
-    rememberSession();succeeded=true;refreshSchedule.succeeded();
+    rememberSession();succeeded=true;refreshSchedule.succeeded();cache?.set('last',id);
     cacheStatus(saved?'Shared cache · snapshot inputs unchanged.':'Saved calculation · snapshot inputs unchanged.');
     status('Checked snapshot metadata. Reused the existing calculations.');return;
    }
@@ -260,7 +277,7 @@ async function openFolder(id,force=false) {
    result.sourceSignature=signature&&signature===after?signature:null;
    await cache?.set('portfolio:'+id,result);if(attempt!==generation)return;
    if(!cached||!samePortfolio(cached,result))displayStore(result,id);else{store.loadedAt=result.loadedAt;store.sourceSignature=result.sourceSignature;render();}
-   rememberSession();succeeded=true;refreshSchedule.succeeded();cacheSavedAt=result.loadedAt;
+   rememberSession();succeeded=true;refreshSchedule.succeeded();cacheSavedAt=result.loadedAt;cache?.set('last',id);
    status('Calculated current snapshot set. Saved capture prices; no live quotes.');
    if(cloud.writeEnabled&&result.sourceSignature){
     try{await publish();if(attempt===generation)cacheStatus('Shared cache saved for this snapshot set.');}
@@ -268,7 +285,7 @@ async function openFolder(id,force=false) {
    }else cacheStatus(!result.sourceSignature?'Sources changed or revision metadata missing · not published.':'Calculated locally · an editor can publish this snapshot set for everyone.');
   }catch(error){
    if(attempt!==generation)throw error;if(error.authExpired)throw error;
-   if(error.accessDenied){store=null;$('dashboard').hidden=true;document.documentElement.classList.remove('app-loaded');await cache?.clear();portfolioCache=null;cacheSavedAt=null;}
+   if(error.accessDenied){store=null;$('dashboard').hidden=true;document.documentElement.classList.remove('app-loaded');await cache?.clear();portfolioCache=savedCache($('client-id').value.trim());drive.cache=portfolioCache;cacheSavedAt=null;history=trends=analysis=comments=analysisStatus=signalDoc=coreList=groupList=null;}
    else if(cached&&store){cacheStatus('Update failed · showing dated cached data. Retry with Refresh snapshots.');status('Showing saved dashboard; Drive check failed.',true);return;}
    throw error;
   }
@@ -292,11 +309,11 @@ $('live-mode').replaceChildren(...LIVE_MODES.map(m=>{const b=text('button',m.sho
 setInterval(()=>{if(store)renderAgo();},30000);
 $('live-fetch').addEventListener('click',()=>{used('live');live.fetchNow();});
 renderLive();
-$('change-folder').addEventListener('click',()=>{closeAppMenu();$('folder-panel').hidden=false;$('dashboard').hidden=true;$('back-portfolio').hidden=false;});
+$('change-folder').addEventListener('click',()=>{closeAppMenu();if(!token)return;$('folder-panel').hidden=false;$('dashboard').hidden=true;$('back-portfolio').hidden=false;});
 $('back-portfolio').addEventListener('click',()=>{if(store){$('folder-panel').hidden=true;$('dashboard').hidden=false;}});
 $('search').addEventListener('input',renderPositions);$('search').addEventListener('change',()=>{if($('search').value)used('search');});
-document.addEventListener('visibilitychange',()=>{if(token&&Date.now()>=expiry)disconnect('Google access expired. Connect again.');});
-window.addEventListener('pageshow',event=>{if(event.persisted&&token&&Date.now()>=expiry-10000)disconnect('Google access expired. Connect again to continue.');});
+document.addEventListener('visibilitychange',()=>{if(token&&Date.now()>=expiry)endSession('Google access expired. Connect again.');});
+window.addEventListener('pageshow',event=>{if(event.persisted&&token&&Date.now()>=expiry-10000)endSession('Google access expired. Connect again to continue.');});
 function bar(container,name,value,share,colour='') {
   const row=text('div','','bar-row');const label=text('div','','bar-label');label.append(text('span',name),text('span',`${money(value)} · ${numeric(share)?share.toFixed(1)+'%':'—'}`));
   const track=text('div','','bar-track'),fill=text('div','',`bar-fill ${colour}`);fill.style.width=`${Math.max(0,Math.min(100,share||0))}%`;track.append(fill);row.append(label,track);container.append(row);
@@ -306,40 +323,32 @@ function current(){const liveSnaps=liveSnapshots(),owner=liveSnaps||store;let ac
 // Overview history (written daily by the collector). Loaded once per folder, after the dashboard.
 let history=null,historyRoot=null,historyMetric='multiple',historyRange='All',trends=null,analysis=null,comments=null,analysisStatus=null,signalDoc=null,openSignals=null;
 let {place:historyPlace,currency:historyCurrency,hidden}=restoreChart();const hiddenLines=new Set(hidden);
+// The collector's files. The saved copy is drawn first; one listing then says which have changed,
+// and those are downloaded side by side and drawn as each arrives (ARC-0010).
+const quietly=(valid,doc)=>{try{return doc?valid(doc):null;}catch{return null;}};
+const SIDE={
+ [HISTORY_FILE]:d=>{history=quietly(validHistory,d);},
+ [TRENDS_FILE]:d=>{trends=quietly(validTrends,d);},          // closes and 200 DMA for the mini charts
+ [ANALYSIS_FILE]:d=>{analysis=quietly(validAnalysis,d);},    // how each business is doing (ARC-0007)
+ [STATUS_FILE]:d=>{analysisStatus=d;},
+ [COMMENTS_FILE]:d=>{comments=d?quietly(validComments,d):{notes:[],plans:[]};},
+ [SIGNALS_FILE]:d=>{signalDoc=quietly(validSignals,d);},
+ [CORE_FILE]:d=>{coreList=quietly(validCore,d);},            // the Market app's Core watchlist
+ [GROUPS_FILE]:d=>{groupList=quietly(validGroups,d);},       // satellite groups (ARC-0005)
+};
+let sidePaint=0;
+function paintSide(){
+ if(sidePaint)return;
+ sidePaint=requestAnimationFrame(()=>{sidePaint=0;if(!store)return;renderHistory();showSignals();renderPositions();renderCoreSat(current());});
+}
+async function fetchSide(rootId,names){
+ const drive=cloudCache,mv=await drive.mvFolder(rootId);if(!mv)return;
+ await loadSide({drive,folderId:mv.id,rootId,names,saved:portfolioCache,onFile:(name,doc)=>{if(drive===cloudCache&&store?.root?.id===rootId){SIDE[name](doc);paintSide();}}});
+}
 async function loadHistory(force=false){
  const rootId=store?.root?.id;if(!rootId||!cloudCache||(!force&&historyRoot===rootId))return;historyRoot=rootId;
- try{
-  const mv=await cloudCache.mvFolder(rootId);const file=mv&&(await cloudCache.list("trashed = false and '"+mv.id+"' in parents and name = '"+HISTORY_FILE+"'"))[0];
-  history=file?validHistory(await cloudCache.request('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(file.id)+'?alt=media&supportsAllDrives=true')):null;
-  // Per-stock closes and 200 DMA for the Holdings mini charts (same folder, also collector-built).
-  const tf=mv&&(await cloudCache.list("trashed = false and '"+mv.id+"' in parents and name = '"+TRENDS_FILE+"'"))[0];
-  trends=tf?validTrends(await cloudCache.request('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(tf.id)+'?alt=media&supportsAllDrives=true')):null;
- }catch{history=null;trends=null;}
- // How each business is doing, judged once per quarterly result and kept (ARC-0007).
- try{
-  const mv=await cloudCache.mvFolder(rootId),af=mv&&(await cloudCache.list("trashed = false and '"+mv.id+"' in parents and name = '"+ANALYSIS_FILE+"'"))[0];
-  analysis=af?validAnalysis(await cloudCache.request('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(af.id)+'?alt=media&supportsAllDrives=true')):null;
- }catch{analysis=null;}
- try{
-  const mv=await cloudCache.mvFolder(rootId),sf=mv&&(await cloudCache.list("trashed = false and '"+mv.id+"' in parents and name = '"+STATUS_FILE+"'"))[0];
-  analysisStatus=sf?await cloudCache.request('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(sf.id)+'?alt=media&supportsAllDrives=true'):null;
- }catch{analysisStatus=null;}
- try{
-  const mv=await cloudCache.mvFolder(rootId),nf=mv&&(await cloudCache.list("trashed = false and '"+mv.id+"' in parents and name = '"+COMMENTS_FILE+"'"))[0];
-  comments=nf?validComments(await cloudCache.request('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(nf.id)+'?alt=media&supportsAllDrives=true')):{notes:[],plans:[]};
- }catch{comments=null;}
- await loadSignals(rootId);
- // The Market app's Core watchlist, copied here daily by the collector (separate try: its absence must not hide the history).
- try{
-  const mv=await cloudCache.mvFolder(rootId),cf=mv&&(await cloudCache.list("trashed = false and '"+mv.id+"' in parents and name = '"+CORE_FILE+"'"))[0];
-  coreList=cf?validCore(await cloudCache.request('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(cf.id)+'?alt=media&supportsAllDrives=true')):null;
- }catch{coreList=null;}
- // Satellite groups (ARC-0005); with them the Core/Satellite view becomes the groups' view.
- try{
-  const mv=await cloudCache.mvFolder(rootId),gf=mv&&(await cloudCache.list("trashed = false and '"+mv.id+"' in parents and name = '"+GROUPS_FILE+"'"))[0];
-  groupList=gf?validGroups(await cloudCache.request('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(gf.id)+'?alt=media&supportsAllDrives=true')):null;
- }catch{groupList=null;}
- if(store?.root?.id===rootId){renderHistory();renderHome();renderPositions();renderCoreSat(current());}
+ try{await fetchSide(rootId,Object.keys(SIDE));}catch{historyRoot=null;}
+ if(store?.root?.id===rootId)paintSide();
 }
 const signedPct=v=>(v>0?'+':'')+v.toFixed(2)+'%';
 function renderHistory(){
@@ -530,10 +539,7 @@ function notesPanel(r){
 }
 // What the collector PC's 5-minute check found (ARC-0008). A failed read keeps what was shown.
 async function loadSignals(rootId){
- try{
-  const mv=await cloudCache.mvFolder(rootId),f=mv&&(await cloudCache.list("trashed = false and '"+mv.id+"' in parents and name = '"+SIGNALS_FILE+"'"))[0];
-  signalDoc=f?validSignals(await cloudCache.request('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(f.id)+'?alt=media&supportsAllDrives=true')):null;
- }catch{}
+ try{await fetchSide(rootId,[SIGNALS_FILE]);}catch{}
  showSignals();
 }
 // The bell beside the logo: a dot for a signal not yet opened, and a page listing them (ARC-0008).
@@ -570,7 +576,8 @@ $('bell-dialog').addEventListener('click',e=>{if(e.target===e.currentTarget)$('b
 // Always shown: when alerts cannot be turned on here, it says why.
 function showAlertsSetting(){
  const why=!('serviceWorker' in navigator)||!('PushManager' in window)?'This browser has no support for push alerts.'
-  :cloudCache?.writeEnabled!==true?'This sign-in cannot save to Drive. Disconnect, sign in again and allow the file access it asks for.'
+  :!cloudCache?'Sign in to Google first.'
+  :cloudCache.writeEnabled!==true?'This sign-in cannot save to Drive. Disconnect, sign in again and allow the file access it asks for.'
   :!signalDoc?.publicKey?'Not ready: the alert key from the collector PC could not be read yet.':'';
  $('alerts-row').hidden=false;$('alerts-on').disabled=Boolean(why);
  if(why||$('alerts-on').dataset.blocked)$('alerts-state').textContent=why;
@@ -767,12 +774,13 @@ $('holding-dialog').addEventListener('close',()=>{openHolding=null;holdingReturn
 for(const filter of ['all','bm','missing','removed'])$('filter-'+filter).addEventListener('click',()=>{used('filter');bmFilter=filter;renderPositions();});
 
 function showView(view,focus=false){
- activeView=view;visit?.view(view);if(view==='about'&&store)loadUsage();
+ const changed=activeView!==view;activeView=view;visit?.view(view);if(view==='about'&&store)loadUsage();
  for(const button of document.querySelectorAll('.view-tabs [role="tab"]')){
   const selected=button.id===`tab-${view}`;button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1;
   document.getElementById(button.getAttribute('aria-controls')).hidden=!selected;
   if(selected&&focus)button.focus();
  }
+ if(changed)back.sync();
  refreshBubble();
 }
 const viewButtons=[...document.querySelectorAll('.view-tabs [role="tab"]')];
@@ -1120,18 +1128,38 @@ async function unlockWithPasskey(){
 $('passkey-unlock').addEventListener('click',unlockWithPasskey);
 function activateSession(session){
  token=session.accessToken;expiry=session.expiresAt;selectedRoot=session.rootId||null;
- portfolioCache=new PortfolioCache(session.cacheScope||crypto.randomUUID(),expiry);
+ portfolioCache=savedCache(session.clientId);
  controller=new AbortController();cloudCache=new DriveDashboardCache(token,{signal:controller.signal,writeEnabled:session.sharedCacheWriter===true});reader=new DriveReader(token,{signal:controller.signal,cache:portfolioCache});rememberSession();
- clearTimeout(expireTimer);expireTimer=setTimeout(()=>disconnect('Google access expired. Connect again to continue.'),Math.max(0,expiry-Date.now()-10000));
- $('connect-panel').hidden=true;$('disconnect').hidden=false;$('folder-panel').hidden=false;
+ clearTimeout(expireTimer);expireTimer=setTimeout(()=>endSession('Google access expired. Connect again to continue.'),Math.max(0,expiry-Date.now()-10000));
+ $('connect-panel').hidden=true;$('disconnect').hidden=false;$('folder-panel').hidden=Boolean(store);signedOutView(false);
+}
+// What this device saved last time, on screen before anything is asked of Google or Drive.
+async function paintSaved(clientId){
+ if(store||!clientId)return;
+ const before=wipes,cache=portfolioCache||savedCache(clientId);portfolioCache=cache;
+ const id=selectedRoot||await cache.get('last');if(!id)return;
+ const kept=await cache.get('portfolio:'+id),side=await readSide(cache,id,Object.keys(SIDE));
+ if(!kept||store||before!==wipes)return;
+ for(const [name,doc] of side)SIDE[name](doc);
+ selectedRoot=id;cacheSavedAt=kept.loadedAt;displayStore(kept,id);showSignals();
+ $('disconnect').hidden=false;
+ if(!token){signedOutView(true);$('status').hidden=true;cacheStatus('Saved on this device · sign in to update.');}
+}
+// After signing in: straight to the folder already on screen; search only when there is none or it fails.
+async function openSaved(){
+ if(!selectedRoot)return findFolders(true);
+ const started=token;
+ if(!await openFolder(selectedRoot)&&!store&&token===started)await findFolders(true);
 }
 function initializePortfolio(){
- const previousSession=restoreSession($('client-id').value.trim());
- if(previousSession){
-  activateSession(previousSession);
-  if(previousSession.rootId){$('folder-panel').hidden=true;status('Restoring your dashboard from Google Drive…');openFolder(previousSession.rootId);}
-  else findFolders(true);
- }else{$('connect-panel').hidden=false;status('Connect Google Drive to load your Market data automatically.');}
+ const clientId=$('client-id').value.trim(),previousSession=restoreSession(clientId);
+ if(previousSession)activateSession(previousSession);
+ else{$('connect-panel').hidden=false;status('Connect Google Drive to load your Market data automatically.');}
+ paintSaved(clientId).catch(()=>{}).then(()=>{
+  if(!previousSession||!token)return;
+  if(!store)status('Restoring your dashboard from Google Drive…');
+  $('folder-panel').hidden=true;openSaved();
+ });
 }
 function unlocked(clientId){
  $('client-id').value=clientId;$('client-id').readOnly=true;$('client-configuration').hidden=true;
@@ -1177,6 +1205,12 @@ const bubble=setupBubble($('bubble'),id=>{
 function refreshBubble(){bubble.set(bubbleActions(activeView,{canLock,ready:!$('dashboard').hidden}));}
 new MutationObserver(refreshBubble).observe($('dashboard'),{attributes:true,attributeFilter:['hidden']});
 $('search').addEventListener('blur',()=>{if(!$('search').value)document.documentElement.classList.remove('searching');});
+// The phone's Back: close the open card first, then go Home, and only then leave.
+const dialogs=[...document.querySelectorAll('dialog')];
+const back=new BackStack({depth:()=>dialogs.filter(d=>d.open).length+(activeView==='overview'?0:1),
+ closeTop:()=>{const d=$('ring-dialog').open?$('ring-dialog'):dialogs.find(d=>d.open);if(d)d.close();else showView('overview');}});
+for(const d of dialogs)new MutationObserver(()=>back.sync()).observe(d,{attributes:true,attributeFilter:['open']});
+window.addEventListener('popstate',()=>back.popped());
 const rememberedClient=oauthConfig?restoreUnlock():null;
 // With a passkey, a new tab asks for the fingerprint even within the day: it brings the Google session back.
 if(rememberedClient&&(!hasPasskey()||restoreSession(rememberedClient)))unlocked(rememberedClient);

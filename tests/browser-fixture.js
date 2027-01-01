@@ -126,8 +126,8 @@ window.fetch=async function(input,options){
  if(url.pathname==='/drive/v3/files') {
   if(url.searchParams.get('q').includes("name = 'market-data'"))return Response.json({files:window.location?.search?.includes('folders=multiple')?[folder('synthetic-root','market-data'),folder('synthetic-second','market-data')]:[folder('synthetic-root','market-data')]});
   const ids=[...url.searchParams.get('q').matchAll(/'([^']+)' in parents/g)].map(x=>x[1]);
-  const wanted=/name = '(_market-view-[^']+)'/.exec(url.searchParams.get('q'))?.[1];
-  return Response.json({files:ids.flatMap(id=>children[id]||[]).filter(f=>!wanted||f.name===wanted)});
+  const wanted=[...url.searchParams.get('q').matchAll(/name = '(_market-view-[^']+)'/g)].map(x=>x[1]);
+  return Response.json({files:ids.flatMap(id=>children[id]||[]).filter(f=>!wanted.length||wanted.includes(f.name))});
  }
  const id=decodeURIComponent(url.pathname.split('/').at(-1));
  if(id==='synthetic-root')return Response.json({...folder(id,'SYNTHETIC portfolio'),capabilities:{canAddChildren:!window.location?.search?.includes('viewer=1')}});
