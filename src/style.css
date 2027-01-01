@@ -576,3 +576,26 @@ html:not(.saved-view) body:has(.login:not([hidden])) .status.error{text-align:ce
 .history-card #history-metric{border:0;border-radius:0;background:transparent;padding:0;gap:18px}
 .history-card #history-metric button{height:28px;min-height:28px;padding:0;border-radius:0;border-bottom:2px solid transparent;background:transparent;color:var(--muted);font-size:13px}
 .history-card #history-metric button[aria-checked="true"]{color:var(--text);border-bottom-color:var(--accent)}
+/* Split (VB-030): three text tabs, the picked group under the planets, a card per account. */
+.text-tabs{display:flex;flex:none;gap:22px;margin:0;border:0;padding:0;background:transparent}
+.text-tabs button{flex:none;min-height:30px;padding:2px 0;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--muted);font-size:14px}
+.text-tabs button[aria-pressed=true],.text-tabs button[aria-selected=true]{background:transparent;border-bottom-color:var(--accent);color:var(--text);font-weight:600}
+#core-note{display:none}
+.side-panel:not(.side-on){display:none}
+.tiles{display:flex;gap:8px;text-align:center}.tiles>div{flex:1;min-width:0}.tiles small{display:block;font-size:11px;color:var(--muted)}.tiles strong{font-size:15px;white-space:nowrap}
+.tiles .gain,.account-foot .gain,.large-row .gain,.side-pct.gain{color:#5fd08a}
+.account-cards{display:flex;flex-direction:column;gap:8px;width:100%}
+.account-card{display:grid;gap:8px;width:100%;padding:12px;border-color:var(--line);border-radius:12px;text-align:left;background:var(--panel)}
+.account-card[aria-pressed=true]{border-color:var(--accent)}
+.account-head,.account-foot{display:flex;align-items:center;gap:10px;min-width:0}.account-head .donut-name{flex:1;min-width:0}
+.account-foot{font-size:12px}.account-foot .side-track{flex:1}
+.top-five{display:flex;align-items:center;gap:14px;margin-bottom:14px}.top-five small{display:block;font-size:11px;color:var(--muted)}.top-five strong{font-size:30px}.top-five .side-track{flex:1;height:12px}.top-five .side-track i{background:var(--accent)}
+.large-row{display:grid;grid-template-columns:minmax(0,1fr) auto 44px;gap:5px 10px;width:100%;min-height:0;padding:7px 0;border:0;border-radius:0;background:transparent;text-align:left;font-size:13px}
+.large-row strong{text-align:right}.large-row .side-track{grid-column:1/-1}
+.side-track{display:block;height:8px;min-width:0;overflow:hidden;border-radius:4px;background:#262e31}.side-track i{display:block;height:100%;border-radius:4px}
+.core-picker{display:flex;flex-direction:column;gap:10px;min-height:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{min-height:32px;padding:4px 14px;border-radius:16px;border-color:var(--line);background:transparent;font-size:12px;color:var(--muted)}.chips button[aria-pressed=true]{border-color:var(--accent);background:#1f2a27;color:var(--text)}
+.core-save{position:sticky;bottom:0;width:100%}
+.bubble[data-single=core] .i-more{display:none}.bubble[data-single=core] .i-core{display:block}.bubble.open .i-core{display:none}
+.bubble.open .bubble-core{transform:translateY(-76px)}.bubble-core em{right:58px}
+.side-head{display:flex;align-items:center;gap:8px}.side-head strong{flex:1;min-width:0}

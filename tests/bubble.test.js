@@ -13,3 +13,8 @@ test('without a PIN the bubble is search on holdings and absent elsewhere',()=>{
 test('before a portfolio is shown there is nothing to search',()=>{
  assert.deepEqual(bubbleActions('holdings',{canLock:true,ready:false}),['lock']);
 });
+
+test('the groups view can also edit Core',()=>{
+ assert.deepEqual(bubbleActions('allocation',{canLock:true,ready:true,core:true}),['core','lock']);
+ assert.deepEqual(bubbleActions('allocation',{canLock:true,ready:true,core:false}),['lock']);
+});

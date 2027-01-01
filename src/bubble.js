@@ -1,8 +1,9 @@
 // The floating bubble (VB-027): what each screen can do from it, and its gestures. One action sits on
 // the bubble itself; more fan out, picked by a tap or by dragging from the bubble and letting go.
-export function bubbleActions(view,{canLock,ready}){
+export function bubbleActions(view,{canLock,ready,core=false}){
  const actions=[];
  if(view==='holdings'&&ready)actions.push('search');
+ if(view==='allocation'&&ready&&core)actions.push('core');
  if(canLock)actions.push('lock');
  return actions;
 }
@@ -33,7 +34,7 @@ export function setupBubble(root,onAction,doc=document){
   actions=next;root.hidden=!next.length;open(false);
   root.dataset.single=next.length===1?next[0]:'';
   for(const b of items)b.hidden=next.length<2||!next.includes(b.dataset.act);
-  main.setAttribute('aria-label',next.length===1?next[0]==='lock'?'Lock':'Search':'Actions');
+  main.setAttribute('aria-label',next.length===1?{lock:'Lock',search:'Search',core:'Edit Core'}[next[0]]:'Actions');
   if(next.length>1)main.setAttribute('aria-haspopup','menu');else main.removeAttribute('aria-haspopup');
  }};
 }

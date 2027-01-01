@@ -314,10 +314,6 @@ $('back-portfolio').addEventListener('click',()=>{if(store){$('folder-panel').hi
 $('search').addEventListener('input',renderPositions);$('search').addEventListener('change',()=>{if($('search').value)used('search');});
 document.addEventListener('visibilitychange',()=>{if(token&&Date.now()>=expiry)endSession('Google access expired. Connect again.');});
 window.addEventListener('pageshow',event=>{if(event.persisted&&token&&Date.now()>=expiry-10000)endSession('Google access expired. Connect again to continue.');});
-function bar(container,name,value,share,colour='') {
-  const row=text('div','','bar-row');const label=text('div','','bar-label');label.append(text('span',name),text('span',`${money(value)} · ${numeric(share)?share.toFixed(1)+'%':'—'}`));
-  const track=text('div','','bar-track'),fill=text('div','',`bar-fill ${colour}`);fill.style.width=`${Math.max(0,Math.min(100,share||0))}%`;track.append(fill);row.append(label,track);container.append(row);
-}
 const calculations=new WeakMap();
 function current(){const liveSnaps=liveSnapshots(),owner=liveSnaps||store;let accounts=calculations.get(owner);if(!accounts){accounts=new Map();calculations.set(owner,accounts);}const key=JSON.stringify(selectedAccounts);if(!accounts.has(key))accounts.set(key,buildPortfolio(liveSnaps||store.snapshots,store.dividends,selectedAccounts??'',store.reports||[],store.smallcases||[]));return accounts.get(key);}
 // Overview history (written daily by the collector). Loaded once per folder, after the dashboard.
@@ -465,6 +461,7 @@ function renderAge(){
 $('age').addEventListener('click',()=>$('age').setAttribute('aria-expanded',String(document.documentElement.classList.toggle('show-details'))));
 $('account-quick').addEventListener('click',event=>{event.stopPropagation();if($('app-menu').hidden)$('brand-button').click();if($('account-panel').hidden)$('account-button').click();});
 let openHolding=null,holdingReturn=null;
+function showHolding(r,from,total=current().value,targetShare=null){used('holding',r.name);openHolding=r.key;holdingReturn=from;fillHoldingDialog(r,current(),total,targetShare);const d=$('holding-dialog');if(!d.open)d.showModal();}
 function renderPositions(){
  if(!store)return;const p=current(),query=$('search').value;
  const rows=bmRows(p,bmFilter,query);$('positions').replaceChildren();
@@ -505,7 +502,7 @@ function renderPositions(){
   if(r.bmState==='unresolved'||r.placeholder)name.append(text('small',r.bmState==='unresolved'?'Needs an exact instrument match':'Not held in selected accounts','fine'));
   if(r.removedSince)name.append(text('small','Absent from BM since '+r.removedSince.slice(0,10),'fine'));
   tr.append(slot,name);
-  const show=()=>{used('holding',r.name);openHolding=r.key;holdingReturn=tr;fillHoldingDialog(r,p,total,target(r));const d=$('holding-dialog');if(!d.open)d.showModal();};
+  const show=()=>showHolding(r,tr,total,target(r));
   tr.addEventListener('click',show);tr.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();show();}});
   $('positions').append(tr);
   // Live prices re-render the table: keep an open detail card in step with it.
@@ -810,9 +807,31 @@ function renderDonut(p){
  donutSlices(rows.map(a=>a.value)).forEach((slice,i)=>{if(!slice.d)return;const path=svg('path',{d:slice.d,fill:colors.get(rows[i].name),class:'donut-slice'});const tip=svg('title');tip.textContent=`${rows[i].name}: ${money(rows[i].value)} (${(slice.share*100).toFixed(1)}%)`;path.append(tip);chart.append(path);});
  const centre=svg('text',{x:100,y:96,'text-anchor':'middle',class:'donut-total'});centre.textContent=money(total);
  const caption=svg('text',{x:100,y:116,'text-anchor':'middle',class:'donut-caption'});caption.textContent=rows.length+' account'+(rows.length===1?'':'s');chart.append(centre,caption);
- const legend=text('ul','','donut-legend');
- for(const a of rows){const li=text('li','');const key=text('i','','donut-key');key.style.background=colors.get(a.name);li.append(key,text('span',a.name,'donut-name'),text('span',(a.value/total*100).toFixed(1)+'%','donut-share'),text('span',money(a.value),'donut-value'));legend.append(li);}
- wrap.append(chart,legend);
+ const cards=text('div','','account-cards');
+ for(const a of rows){
+  const card=text('button','','account-card'),key=text('i','','donut-key'),ret=numeric(a.cost)&&a.cost>0?(a.value/a.cost-1)*100:null,share=a.value/total*100;card.type='button';key.style.background=colors.get(a.name);
+  const head=text('span','','account-head'),foot=text('span','','account-foot'),track=text('span','','side-track'),fill=text('i');
+  head.append(key,text('span',a.name,'donut-name'),text('strong',shortMoney(a.value)));fill.style.width=share.toFixed(1)+'%';fill.style.background=colors.get(a.name);track.append(fill);
+  foot.append(track,text('span',share.toFixed(0)+'%','fine'),text('span',pct(ret),numeric(ret)?(ret<0?'loss':'gain'):''));card.append(head,foot);
+  const only=selectedAccounts?.length===1&&selectedAccounts[0]===a.name;
+  card.title=money(a.value)+(only?' · tap to show all accounts':' · tap to show only this account');card.setAttribute('aria-pressed',String(only));
+  card.addEventListener('click',()=>{used('accounts');selectedAccounts=only?null:[a.name];persistAccountChoice();renderAccountPicker();render();});cards.append(card);
+ }
+ wrap.append(chart,cards);
+}
+// Concentration: what the five largest hold, then each of them with its weight and return.
+function renderLargest(p){
+ const box=$('largest');box.replaceChildren();
+ const rows=p.positions.filter(r=>!r.placeholder&&numeric(r.value)&&r.value>0).slice(0,5);
+ if(!rows.length){box.append(text('p','No holdings to show.','fine'));return;}
+ const head=text('div','','top-five'),track=text('span','','side-track'),fill=text('i');fill.style.width=(numeric(p.top5)?p.top5:0).toFixed(1)+'%';track.append(fill);
+ const figure=text('span','');figure.append(text('small','Top '+rows.length+' hold'),text('strong',numeric(p.top5)?p.top5.toFixed(0)+'%':'—'));head.append(figure,track);box.append(head);
+ const max=Math.max(...rows.map(r=>r.weight||0),1);
+ for(const r of rows){
+  const row=text('button','','large-row'),bar=text('span','','side-track'),f=text('i');row.type='button';f.style.width=((r.weight||0)/max*100).toFixed(1)+'%';f.style.background=planetFill(r.returnPct);bar.append(f);
+  row.append(text('span',r.name,'side-name'),text('span',pct(r.returnPct),numeric(r.returnPct)?(r.returnPct<0?'loss':'gain'):''),text('strong',numeric(r.weight)?r.weight.toFixed(0)+'%':'—'),bar);
+  row.addEventListener('click',()=>showHolding(r,row));box.append(row);
+ }
 }
 // Core / Satellite. One planet for Core and one satellite for each satellite list in the Market data
 // (Screener watchlists copied daily by the collector to _market-view-core.json). Holdings in none of
@@ -861,23 +880,23 @@ function planetSvg(split,all=null){
  }
  return el;
 }
-function groupPanel(g,colour,partial){
+// Only the picked group is listed under the planets: three figures and its holdings.
+function groupPanel(g,colour){
  const stats=sideStats(g.rows),box=text('section','','side-panel'+(planetSel===g.id?' side-on':''));box.id='panel-'+g.id;box.style.setProperty('--side',colour);
  const head=text('div','','side-head'),dot=text('i','','donut-key');dot.style.background=colour;
- head.append(dot,text('strong',g.name+' · '+g.rows.length+(g.rows.length===1?' holding':' holdings')),text('span',numeric(g.share)?g.share.toFixed(1)+'% of portfolio':'—','fine'));
- const facts=text('dl','','side-facts');
- for(const [k,v,cls] of [['Value',money(g.value),''],['Invested',money(g.cost),''],['Return',numeric(g.returnPct)?pct(g.returnPct)+' · '+money(g.pnl):'—',numeric(g.returnPct)?(g.returnPct<0?'loss':'gain'):''],['Today',numeric(stats.dayPct)?signedPct(stats.dayPct)+(numeric(stats.dayAmount)?' · '+(stats.dayAmount<0?'−':'+')+money(Math.abs(stats.dayAmount)):''):'—',numeric(stats.dayPct)?(stats.dayPct<0?'loss':'gain'):''],['Best',stats.best?stats.best.name+' '+pct(stats.best.returnPct):'—',stats.best?.returnPct<0?'loss':'gain'],['Weakest',stats.worst?stats.worst.name+' '+pct(stats.worst.returnPct):'—',stats.worst?.returnPct<0?'loss':'gain']]){const d=text('div');d.append(text('dt',k),text('dd',v,cls));facts.append(d);}
- box.append(head,facts);
- if(partial)box.append(text('p',partial,'fine'));
+ head.append(dot,text('strong',g.name+' · '+g.rows.length),text('span',numeric(g.share)?g.share.toFixed(0)+'%':'—','fine'));
+ const tiles=text('div','','tiles');
+ for(const [k,v,cls] of [['Value',shortMoney(g.value),''],['Return',pct(g.returnPct),numeric(g.returnPct)?(g.returnPct<0?'loss':'gain'):''],['Today',pct(stats.dayPct),numeric(stats.dayPct)?(stats.dayPct<0?'loss':'gain'):'']]){const d=text('div');d.title=k==='Value'?money(g.value)+' · invested '+money(g.cost):k==='Today'&&numeric(stats.dayAmount)?(stats.dayAmount<0?'−':'+')+money(Math.abs(stats.dayAmount)):'';d.append(text('small',k),text('strong',v,cls));tiles.append(d);}
+ box.append(head,tiles);
  // Holdings as tappable bars (share of this group, coloured by return); tapping opens the holding's card.
- const bars=text('div','','side-bars'),open=expanded.has(g.id),shown=open?g.rows:g.rows.slice(0,6),max=Math.max(1,...g.rows.map(r=>r.value));
+ const bars=text('div','','side-bars'),open=expanded.has(g.id),shown=open?g.rows:g.rows.slice(0,4),max=Math.max(1,...g.rows.map(r=>r.value));
  for(const r of shown){
   const row=text('button','','side-bar');row.type='button';const track=text('span','','side-track'),fill=text('i');fill.style.width=(r.value/max*100).toFixed(1)+'%';fill.style.background=planetFill(r.returnPct);track.append(fill);
-  row.append(text('span',r.name,'side-name'),track,text('span',numeric(r.returnPct)?pct(r.returnPct):'—','side-pct '+(numeric(r.returnPct)?(r.returnPct<0?'loss':'gain'):'')));
+  row.append(text('span',r.name,'side-name'),track,text('span',pct(r.returnPct),'side-pct '+(numeric(r.returnPct)?(r.returnPct<0?'loss':'gain'):'')));
   row.title=`${r.name}: ${money(r.value)} · ${(r.value/g.value*100).toFixed(0)}% of ${g.name}`;
-  row.addEventListener('click',()=>{used('holding',r.name);const p=current();openHolding=r.key;holdingReturn=row;fillHoldingDialog(r,p,p.value,null);const d=$('holding-dialog');if(!d.open)d.showModal();});bars.append(row);
+  row.addEventListener('click',()=>showHolding(r,row));bars.append(row);
  }
- if(g.rows.length>6){const more=text('button',open?'Show fewer':`Show all ${g.rows.length}`,'side-more');more.type='button';more.addEventListener('click',()=>{open?expanded.delete(g.id):expanded.add(g.id);renderCoreSat(current());});bars.append(more);}
+ if(g.rows.length>4){const more=text('button',open?'Show fewer':`Show all ${g.rows.length}`,'side-more');more.type='button';more.addEventListener('click',()=>{open?expanded.delete(g.id):expanded.add(g.id);renderCoreSat(current());});bars.append(more);}
  box.append(bars);return box;
 }
 // The groups' view: one planet per group around the whole portfolio. A holding in no group gets a
@@ -892,17 +911,14 @@ function renderGroups(wrap,held){
  $('core-note').textContent=`Satellite groups from portfolio_subgroups.json${groupList.savedAt?' (saved '+ago(groupList.savedAt)+')':''}, copied by the collector with each daily capture.${whole.other.rows.length?' '+whole.other.rows.length+' holdings are in no group.':''}`;
  if(!held.length){wrap.append(text('p','No holdings to split.','fine'));return;}
  const sky=text('div','','planet-sky');sky.append(planetSvg({groups},all));
- const stack=text('div','','corsat-stack');stack.setAttribute('role','img');stack.setAttribute('aria-label','Share of portfolio by group');
- groups.forEach((g,i)=>{if(numeric(g.share)&&g.share>0){const seg=text('span',g.share>=12?g.name+' '+g.share.toFixed(0)+'%':'');seg.style.width=g.share+'%';seg.style.background=colour(i);seg.title=g.name+' '+g.share.toFixed(1)+'%';stack.append(seg);}});
- sky.append(stack,text('p','Planet area = value · green = gain, red = loss · tap a planet for its holdings','fine planet-key'));
  const side=text('div','','side-panels');
- groups.forEach((g,i)=>{const missing=matched[i]?.unmatched||[];side.append(groupPanel(g,colour(i),missing.length?'Not held: '+brief(missing):''));});
+ groups.forEach((g,i)=>side.append(groupPanel(g,colour(i))));
+ const absent=matched.flatMap(m=>m?.unmatched||[]);if(absent.length)$('core-note').textContent+=' Not held: '+brief(absent)+'.';
  const right=text('div','','planet-side');right.append(side);wrap.append(sky,right);
- if(planetScroll){planetScroll=false;side.querySelector('.side-on')?.scrollIntoView({block:'nearest',behavior:'smooth'});}
 }
 function renderCoreSat(p){
  const wrap=$('corsat'),held=p.positions.filter(r=>!r.placeholder&&numeric(r.value)&&r.value>0);wrap.replaceChildren();
- $('core-toggle').hidden=Boolean(groupList);$('corsat-title').textContent=groupList?'Satellites':'Core and satellite';$('show-corsat').textContent=groupList?'Satellites':'Core / Satellite';
+ $('corsat-title').textContent=groupList?'Satellites':'Core and satellite';refreshBubble();
  if(groupList)return renderGroups(wrap,held);
  const {split,own,coreUnmatched,sats}=coreGroups(held),chosen=new Set(split.groups[0].rows.map(r=>r.key));
  if(!split.groups.some(g=>g.id===planetSel))planetSel='core';
@@ -916,29 +932,21 @@ function renderCoreSat(p){
  if(!held.length)wrap.append(text('p','No holdings to split.','fine'));
  else{
   const sky=text('div','','planet-sky');sky.append(planetSvg(split));
-  const stack=text('div','','corsat-stack');stack.setAttribute('role','img');stack.setAttribute('aria-label','Share of portfolio by group');
-  split.groups.concat(!single&&split.other.value>0?[{...split.other,id:'other-bar'}]:[]).forEach((g,i)=>{if(numeric(g.share)&&g.share>0){const colour=g.role==='core'?CORE_COLOR:g.role==='other'?'#4a5558':SAT_COLORS[(i-1)%SAT_COLORS.length];const seg=text('span',g.share>=12?g.name+' '+g.share.toFixed(0)+'%':'');seg.style.width=g.share+'%';seg.style.background=colour;seg.title=g.name+' '+g.share.toFixed(1)+'%';stack.append(seg);}});
-  sky.append(stack,text('p','Planet area = value · green = gain, red = loss · tap a planet for its holdings','fine planet-key'));
   const side=text('div','','side-panels');
-  split.groups.forEach((g,i)=>side.append(groupPanel(g,g.role==='core'?CORE_COLOR:SAT_COLORS[(i-1)%SAT_COLORS.length],g.role==='satellite'&&sats[i-1]&&sats[i-1].unmatched.length?'Not held or unmatched: '+brief(sats[i-1].unmatched):'')));
+  split.groups.forEach((g,i)=>side.append(groupPanel(g,g.role==='core'?CORE_COLOR:SAT_COLORS[(i-1)%SAT_COLORS.length])));
+  const absent=sats.flatMap(x=>x.unmatched||[]);if(absent.length)$('core-note').textContent+=' Not held or unmatched: '+brief(absent)+'.';
   const right=text('div','','planet-side');right.append(side);wrap.append(sky,right);
-  // Show the tapped planet's panel (on a phone it is below the fold).
-  if(planetScroll){planetScroll=false;side.querySelector('.side-on')?.scrollIntoView({block:'nearest',behavior:'smooth'});}
  }
 }
-let planetScroll=false;
-// Picking a planet scrolls its panel into view after the redraw.
-document.addEventListener('click',e=>{if(e.target.closest?.('.planet'))planetScroll=true;},true);
-// Changing Core is deliberate: a confirmation step, edits staged in a draft, and nothing applies until Save.
+// Core editing (VB-030): ticks are staged in a draft and nothing applies until Save.
 let coreDraft=null;
 const heldNow=()=>current().positions.filter(r=>!r.placeholder&&numeric(r.value)&&r.value>0);
 const marketKeys=()=>coreList?matchCore(heldNow(),coreList.core).keys:[];
 const sameSet=(a,b)=>a.size===b.size&&[...a].every(x=>b.has(x));
-function coreStep(n){$('core-step1').hidden=n!==1;$('core-step2').hidden=n!==2;$('core-dialog-title').textContent=n===1?'Change the Core list':'Choose Core holdings';}
 function renderDraft(){
  const held=heldNow(),q=coreQuery.trim().toLowerCase(),list=$('core-list');list.replaceChildren();
  const base=new Set(coreGroups(held).split.groups[0].rows.map(r=>r.key));
- const status=()=>{$('core-count').textContent=coreDraft.size+' Core of '+held.length+' holdings'+(sameSet(coreDraft,base)?'':' · unsaved changes');$('core-save').disabled=sameSet(coreDraft,base);};
+ const status=()=>{$('core-count').textContent=coreDraft.size+' of '+held.length+(sameSet(coreDraft,base)?'':' · not saved');$('core-save').disabled=sameSet(coreDraft,base);};
  status();
  for(const r of held.filter(r=>(r.name+' '+r.key).toLowerCase().includes(q))){
   const label=text('label','','core-choice'),box=document.createElement('input');box.type='checkbox';box.checked=coreDraft.has(r.key);
@@ -947,9 +955,8 @@ function renderDraft(){
  }
  $('core-market').hidden=!coreList;
 }
-$('core-toggle').addEventListener('click',()=>{coreDraft=null;coreQuery='';$('core-search').value='';$('core-save-status').textContent='';$('core-count').textContent='';coreStep(1);$('core-dialog').showModal();});
-$('core-continue').addEventListener('click',()=>{coreDraft=new Set(coreGroups(heldNow()).split.groups[0].rows.map(r=>r.key));coreStep(2);renderDraft();$('core-search').focus({preventScroll:true});});
-for(const id of ['core-cancel1','core-cancel2','core-dialog-close'])$(id).addEventListener('click',()=>$('core-dialog').close());
+$('core-toggle').addEventListener('click',()=>{coreQuery='';$('core-search').value='';coreDraft=new Set(coreGroups(heldNow()).split.groups[0].rows.map(r=>r.key));renderDraft();$('core-dialog').showModal();});
+$('core-dialog-close').addEventListener('click',()=>$('core-dialog').close());
 $('core-dialog').addEventListener('close',()=>{coreDraft=null;});
 $('core-search').addEventListener('input',event=>{coreQuery=event.target.value;if(coreDraft)renderDraft();});
 $('core-market').addEventListener('click',()=>{coreDraft=new Set(marketKeys());renderDraft();});
@@ -1025,7 +1032,7 @@ Rebalanced: ${bm.asOf||'unknown'}`;
 function renderDetails(){
  if(!store)return;const p=current(),small=innerWidth<700||innerHeight<650,sourceSize=small?1:3,warningSize=small?1:2;
  renderCoreSat(p);renderDonut(p);renderRace();renderBmWeights(p);
- $('largest').replaceChildren();for(const r of p.positions.slice(0,5))bar($('largest'),r.name,r.value,r.weight,'violet');
+ renderLargest(p);
  const selected=selectedSnapshots();
  sourcePage=pageControls('source-pages',sourcePage,Math.ceil(selected.length/sourceSize),page=>{sourcePage=page;renderDetails();});
  $('provenance').replaceChildren();for(const s of selected.slice(sourcePage*sourceSize,(sourcePage+1)*sourceSize)){
@@ -1041,6 +1048,7 @@ window.addEventListener('resize',()=>{if(store){sourcePage=warningPage=allocatio
 const CHART_TABS=[['show-corsat','corsat-chart'],['show-accounts','account-chart'],['show-largest','largest-chart']];
 for(const [button,card]of CHART_TABS)$(button).addEventListener('click',()=>{
  used('chart-tab');for(const [b,c]of CHART_TABS){$(b).setAttribute('aria-pressed',String(b===button));$(c).classList.toggle('chart-current',c===card);}
+ refreshBubble();
 });
 
 const refreshSchedule=new RefreshSchedule({
@@ -1200,12 +1208,13 @@ function signInNow(){if(!token&&signedInBefore()&&navigator.userActivation?.isAc
 // Lock: the PIN or fingerprint is needed again. The tab's Google session stays for after.
 function lockApp(){forgetUnlock();try{sessionStorage.setItem('marketView.locked','1');}catch{}location.reload();}
 // The floating bubble (VB-027): Lock everywhere, Search as well on Holdings.
-let canLock=false;
-const bubble=setupBubble($('bubble'),id=>{
+let canLock=false,bubble=null;
+bubble=setupBubble($('bubble'),id=>{
  if(id==='lock')return lockApp();
+ if(id==='core')return $('core-toggle').click();
  document.documentElement.classList.add('searching');$('search').focus();
 });
-function refreshBubble(){bubble.set(bubbleActions(activeView,{canLock,ready:!$('dashboard').hidden}));}
+function refreshBubble(){bubble?.set(bubbleActions(activeView,{canLock,ready:!$('dashboard').hidden,core:!groupList&&$('corsat-chart').classList.contains('chart-current')}));}
 new MutationObserver(refreshBubble).observe($('dashboard'),{attributes:true,attributeFilter:['hidden']});
 $('search').addEventListener('blur',()=>{if(!$('search').value)document.documentElement.classList.remove('searching');});
 // The phone's Back: close the open card first, then go Home, and only then leave.
