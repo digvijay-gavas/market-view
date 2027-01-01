@@ -674,3 +674,31 @@ button[role=switch][aria-checked=true]{background:var(--accent)}button[role=swit
 #bell-list .bell-item.bell-old{display:flex;align-items:center;gap:10px;width:100%;min-height:42px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;text-align:left}
 #bell-list .bell-old strong{flex:1;font-weight:400;font-size:13px}
 .app-menu-list .menu-head button{width:auto;min-height:0}
+/* The holding and analysis cards (VB-033). */
+.holding-dialog-top .ring-button{margin-left:auto}
+.card-switch{margin:0 0 12px}.card-switch[hidden]{display:none}
+#holding-dialog .detail-body{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+#holding-dialog .detail-summary{display:grid;grid-template-columns:repeat(4,minmax(0,auto));justify-content:space-between;gap:8px;margin:0}
+#holding-dialog .detail-summary div{display:grid;align-content:start;gap:2px}#holding-dialog .detail-summary strong{font-size:16px;white-space:nowrap}#holding-dialog .detail-summary small{font-size:10px;white-space:nowrap}
+#holding-dialog .detail-day{display:flex;align-items:center;gap:10px}#holding-dialog .detail-day .daybar{flex:1;max-width:none;height:10px}#holding-dialog .detail-day small{white-space:nowrap}
+.detail-weight .detail-bar{margin:0 0 6px}.detail-weight-labels{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:var(--muted)}.detail-weight-labels span:first-child{flex:1}.bm-word{color:#e3b04b}
+.price-line{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:-10px}
+.range-strip{display:flex;gap:2px;border-top:1px solid var(--line);padding-top:4px}.range-strip[hidden]{display:none}
+.range-strip button{flex:1;min-width:0;min-height:30px;padding:0;border:0;border-radius:8px;background:transparent;font-size:11px;color:var(--muted)}.range-strip button[aria-pressed=true]{background:#1f2a27;color:var(--accent)}
+.by-account h4,.hold-fig h4{margin:0 0 4px;font-size:12px;font-weight:500;color:var(--muted)}
+.by-row{display:flex;align-items:center;gap:10px;min-height:46px;border-bottom:1px solid var(--line)}.by-who{display:grid;flex:1;min-width:0;font-size:13px}.by-who small,.by-sum small{font-size:11px;color:var(--muted)}.by-sum{display:grid;text-align:right;font-size:13px}.by-return{width:64px;text-align:right;font-size:12px}
+.by-return.gain{color:#5fd08a}.by-return.loss{color:var(--red)}
+.detail-dividends summary{min-height:40px;cursor:pointer;font-size:14px}
+.ring-menu{position:absolute;right:14px;top:62px;z-index:5;width:220px;padding:4px;border:1px solid var(--line);border-radius:12px;background:#242a2d;box-shadow:0 10px 30px #000a}.ring-menu[hidden]{display:none}
+.ring-menu button{display:block;width:100%;border:0;background:transparent;text-align:left;font-size:13px}
+.ring-top{display:flex;align-items:center;gap:20px;padding:10px 4px}.ring-top .ring-svg{flex:none}.ring-about{display:grid;gap:4px;justify-items:start}.ring-about p{margin:0}.ring-about .ring-when{text-align:left}.ring-about .ring-flag{margin:0;font-size:11px}.ring-about .ring-flag[hidden]{display:none}
+.ring-controls{gap:10px}.ring-controls .ring-strip{flex:1;min-width:0}
+.ring-play{display:grid;place-items:center;flex:none;width:40px;height:40px;min-height:0;padding:0;border-radius:50%;border-color:var(--accent);background:transparent;color:var(--accent);font-size:13px}
+.ring-part summary{display:flex;align-items:center;gap:10px;min-height:30px;margin:0;list-style:none}.ring-part summary::-webkit-details-marker{display:none}.ring-part summary::after{content:'›';color:var(--muted)}.ring-part[open] summary::after{content:'⌄'}
+.ring-part summary strong{flex:none;width:82px;font-size:13px;font-weight:500}.ring-part .ring-why{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--muted)}
+.ring-dot{flex:none;width:12px;height:12px;border-radius:50%}.ring-dot.ring-good{background:#5fd08a}.ring-dot.ring-mid{background:#e8c25a}.ring-dot.ring-weak{background:var(--red)}.ring-dot.ring-na{background:#6b7475}
+.ring-notes summary{min-height:40px;display:flex;align-items:center;list-style:none;cursor:pointer;color:var(--accent);font-size:13px}.ring-extra{border-top:1px solid var(--line);padding-top:8px}.ring-extra[hidden]{display:none}.ring-extra h4{margin:0 0 4px;font-size:13px}
+#holding-dialog-head{display:flex;flex:1;align-items:center;gap:10px;min-width:0}#holding-dialog-head .holding-title{flex:1;min-width:0}#holding-dialog-head h3{margin:0}#holding-dialog-head .ring-button{flex:none;margin:0}#holding-dialog-head .ring-button .ring-flag{display:none}
+.ring-signal p{font-size:13px}.ring-signal .ring-signal-title{font-size:14px}
+/* A sideways swipe swaps the two cards; it must not also act as the browser's Back. */
+html{overscroll-behavior-x:none}dialog.holding-dialog{overscroll-behavior:contain;touch-action:pan-y}

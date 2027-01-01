@@ -52,52 +52,49 @@ export function ringButton(entry,gap,name,open,mark=null){
  return b;
 }
 
-// The card: the ring large and labelled, then over past quarters, then each part's reason.
+// The card (VB-033): the ring beside its quarter, Play across past quarters, the signal and plan,
+// then one line a part with the judgement behind a tap. Sources and rules wait in the card's menu.
 // `entries` oldest first; `gap` is today's price against its 200-day average. Returns a stop function.
 export function fillRingCard({head,body},{name,entries,gap,notes,signals}){
- head.replaceChildren(el('h3',name),el('p','How the business is doing','fine'));
+ head.replaceChildren(el('h3',name));
  const steps=entries.map((e,i)=>({entry:e,label:quarterLabel(e.period)+' quarter',short:quarterLabel(e.period),gap:i===entries.length-1?gap:e.priceGap??null}));
  let at=steps.length-1,timer=null;const opened=new Set();
  const stop=()=>{clearInterval(timer);timer=null;};
- const big=svg('svg',{viewBox:'0 0 300 164',class:'ring-big'});
- PARTS.forEach((p,i)=>{const a=i*step,x=150+Math.sin(a)*68;big.append(svg('text',{x:x.toFixed(0),y:(86-Math.cos(a)*66).toFixed(0),class:'ring-name','data-part':p.id,'text-anchor':Math.abs(Math.sin(a))<.1?'middle':Math.sin(a)>0?'start':'end'},p.name));});
  // Today's plan is shown on the latest quarter only.
  // The arrow needs a signal that Claude agreed with.
  const markAt=i=>{const plan=i===steps.length-1&&notes?.plan();return plan?{plan,ready:signals?.ready(plan)===true,waiting:signals?.waiting(plan)===true}:null;};
- const ring=ringIcon(steps[at].entry.parts,steps[at].gap,102,markAt(at));ring.setAttribute('x',99);ring.setAttribute('y',31);big.append(ring);
- const when=el('p','','ring-when'),price=el('p','','fine ring-price'),parts=el('div','','ring-parts'),strip=el('div','','ring-strip');
- const play=el('button','','quiet'),slider=el('input');play.type='button';slider.type='range';slider.min=0;slider.max=steps.length-1;slider.setAttribute('aria-label','Quarter');
- const controls=el('div','','ring-controls');controls.append(play,slider);
+ const ring=ringIcon(steps[at].entry.parts,steps[at].gap,112,markAt(at));
+ const when=el('p','','ring-when'),price=el('p','','fine'),flag=el('span','','ring-flag'),age=el('p','','fine'),about=el('div','','ring-about');about.append(when,price,flag,age);
+ const top=el('div','','ring-top');top.append(ring,about);
+ const play=el('button','','ring-play'),strip=el('div','','ring-strip'),controls=el('div','','ring-controls');play.type='button';controls.append(play,strip);
  const picks=steps.map((s,i)=>{const b=el('button','','ring-step');b.type='button';b.append(ringIcon(s.entry.parts,s.gap),el('span',s.short));b.addEventListener('click',()=>{stop();at=i;paint();});strip.append(b);return b;});
+ const parts=el('div','','ring-parts'),sources=el('div','','ring-extra ring-sources-box'),rules=el('div','','ring-extra ring-rules-box');sources.hidden=rules.hidden=true;
  function paint(){
   const now=steps[at],before=steps[at-1];
-  paintRing(ring,now.entry.parts,now.gap,markAt(at));when.textContent=now.label+(now.entry.filledIn?' · filled in later':now.entry.judgedAt?' · analysed '+daysAgo(now.entry.judgedAt):'');
+  paintRing(ring,now.entry.parts,now.gap,markAt(at));when.textContent=now.label;
+  age.textContent=now.entry.filledIn?'Filled in later':now.entry.judgedAt?'Analysed '+daysAgo(now.entry.judgedAt):'';
   price.textContent=num(now.gap)?'Price '+gapText(now.gap)+' against its 200-day average':'No 200-day average for the price';
-  slider.value=at;play.textContent=timer?'❚❚ Pause':'▶ Play';play.hidden=steps.length<2;controls.hidden=strip.hidden=steps.length<2;
+  flag.textContent=now.entry.flag||'';flag.hidden=!now.entry.flag;
+  play.textContent=timer?'❚❚':'▶';play.setAttribute('aria-label',timer?'Pause':'Play the quarters');controls.hidden=steps.length<2;
   picks.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===at)));
   parts.replaceChildren(...PARTS.map(p=>{
    const v=now.entry.parts[p.id],was=before?.entry.parts[p.id].verdict;
-   // Verdict and reason show at once; opening the part shows how it was judged.
-   const row=el('details','','ring-part'),summary=el('summary'),title=el('p');row.dataset.part=p.id;row.open=opened.has(p.id);
-   title.append(el('strong',p.name),el('span',' '+VERDICTS[v.verdict],'ring-word ring-'+v.verdict));
-   if(was&&was!==v.verdict)title.append(el('span','was '+VERDICTS[was],'ring-flag'));
-   summary.append(title,el('p',v.why));
-   row.append(summary,el('p',p.asks,'fine'));
+   const row=el('details','','ring-part'),summary=el('summary'),dot=el('i','','ring-dot ring-'+v.verdict);row.dataset.part=p.id;row.open=opened.has(p.id);dot.title=VERDICTS[v.verdict];
+   summary.append(dot,el('strong',p.name),el('span',v.why,'ring-why'));
+   if(was&&was!==v.verdict)summary.append(el('span','was '+VERDICTS[was],'ring-flag'));
+   row.append(summary,el('p',VERDICTS[v.verdict]+': '+v.why));
    if(v.suggested)row.append(el('p','The rule alone says '+VERDICTS[v.suggested]+'; the judgement differs for the reason above.','fine'));
    if(v.facts?.length){const list=el('dl','','ring-facts');for(const [label,value] of v.facts)list.append(el('dt',label),el('dd',value));row.append(list);}
-   if(v.rule)row.append(el('p','Rule: '+v.rule,'fine'));
    row.addEventListener('toggle',()=>row.open?opened.add(p.id):opened.delete(p.id));
    return row;}));
-  if(now.entry.sources?.length)parts.append(el('p','From: '+now.entry.sources.join('; '),'fine'));
+  sources.replaceChildren(el('h4','Sources'),...(now.entry.sources?.length?now.entry.sources.map(x=>el('p',x,'fine')):[el('p','None recorded for this quarter.','fine')]));
+  rules.replaceChildren(el('h4','How it is judged'),...PARTS.map(p=>el('p',p.name+': '+p.asks+(now.entry.parts[p.id].rule?' Rule: '+now.entry.parts[p.id].rule:''),'fine')));
  }
  play.addEventListener('click',()=>{
   if(timer){stop();return paint();}
-  at=0;timer=setInterval(()=>{if(at>=steps.length-1)stop();else at++;paint();},1100);paint();
+  at=0;timer=setInterval(()=>{if(at>=steps.length-1){stop();}else at++;paint();},1100);paint();
  });
- for(const label of big.querySelectorAll('.ring-name'))label.addEventListener('click',()=>{const row=parts.querySelector('[data-part="'+label.dataset.part+'"]');row.open=true;row.scrollIntoView({behavior:'smooth',block:'nearest'});});
- slider.addEventListener('input',()=>{stop();at=Number(slider.value);paint();});
- body.replaceChildren(big,when,price,...(signals?[signalBox(signals,()=>notes?.plan(),paint)]:[]),...(notes?[planBox(notes,paint)]:[]),controls,strip,parts,el('p','Green good, thin amber middling, broken red weak, grey not judged. Right box: stronger business; top box: price above its 200-day average. This describes the business; it does not say buy or sell.','fine'));
- if(notes)body.append(noteBox(notes));
+ body.replaceChildren(top,controls,...(signals?[signalBox(signals,()=>notes?.plan(),paint)]:[]),...(notes?[planBox(notes,paint)]:[]),parts,...(notes?[noteBox(notes)]:[]),sources,rules);
  paint();return stop;
 }
 
@@ -133,7 +130,7 @@ function planBox(notes,changed){
  function paint(){
   const plan=notes.plan();
   choices.forEach(b=>{b.disabled=!notes.canWrite;b.setAttribute('aria-pressed',String(b.dataset.plan===plan));});
-  if(!status.textContent||status.textContent==='Saving…')status.textContent=plan?'A dot marks a plan, a hollow arrow an unconfirmed signal, a solid arrow a confirmed one.':'';
+  if(status.textContent==='Saving…')status.textContent='';
  }
  row.append(el('span','Your plan','fine'),...choices);box.append(row,status);paint();return box;
 }
@@ -141,9 +138,9 @@ function planBox(notes,changed){
 // The owner's notes on a company, or for every company; the judge reads them next time (ARC-0007).
 // notes: {list():[{id,at,text,general}], canWrite, add(text,general), remove(id)}
 function noteBox(notes){
- const box=el('div','','ring-notes'),list=el('div'),status=el('p','','fine');status.setAttribute('aria-live','polite');
+ const box=el('details','','ring-notes'),list=el('div'),status=el('p','','fine'),title=el('summary');status.setAttribute('aria-live','polite');
  const paint=()=>{
-  const items=notes.list();
+  const items=notes.list();title.textContent=items.length?'✎ Notes ('+items.length+')':'✎ Add a note';
   list.replaceChildren(...items.map(n=>{
    const row=el('div','','ring-note');row.append(el('p',n.text),el('span',n.at.slice(0,10)+(n.general?' · every company':''),'fine'));
    if(notes.canWrite){const x=el('button','Remove','quiet');x.type='button';x.addEventListener('click',()=>save(x,()=>notes.remove(n.id)));row.append(x);}
@@ -156,7 +153,7 @@ function noteBox(notes){
   catch{status.textContent='Not saved: Drive did not accept the change.';return false;}
   finally{button.disabled=false;}
  }
- box.append(el('h4','Your notes'),list);
+ box.append(title,list);
  if(!notes.canWrite)box.append(el('p','This view cannot write to Drive, so notes cannot be added here.','fine'));
  else{
   const text=el('textarea'),all=el('input'),label=el('label','','ring-all'),add=el('button','Save note');

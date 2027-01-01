@@ -468,7 +468,22 @@ function renderAge(){
 }
 $('age').addEventListener('click',()=>$('age').setAttribute('aria-expanded',String(document.documentElement.classList.toggle('show-details'))));
 let openHolding=null,holdingReturn=null;
-function showHolding(r,from,total=current().value,targetShare=null){used('holding',r.name);openHolding=r.key;holdingReturn=from;fillHoldingDialog(r,current(),total,targetShare);const d=$('holding-dialog');if(!d.open)d.showModal();}
+// The BM target as a share of the whole portfolio, for the mark on a holding's weight bar.
+function targetOf(r,p){const bm=p.positions.filter(x=>x.bmState==='member'&&numeric(x.value)).reduce((a,x)=>a+x.value,0)||null;return bmTargetShare(r.bmTarget,bm,p.value);}
+function showHolding(r,from){used('holding',r.name);const p=current();openHolding=r.key;holdingReturn=from;shownHolding={r,from};fillHoldingDialog(r,p,p.value,targetOf(r,p));const d=$('holding-dialog');if(!d.open)d.showModal();}
+// The Holding and Analysis cards of one company: each opens on its own, and a swipe or tap swaps them.
+function showCard(which){
+ if(!shownHolding)return;const {r,from}=shownHolding;
+ if(which==='ring'){if(!analysis?.stocks.has(r.key)||$('ring-dialog').open)return;$('holding-dialog').close();openRing(r,from);}
+ else{if($('holding-dialog').open)return;$('ring-dialog').close();showHolding(r,from);}
+}
+for(const [dialog,other] of [['holding-dialog','ring'],['ring-dialog','holding']]){
+ const d=$(dialog);let start=null;
+ for(const b of d.querySelectorAll('.card-switch button'))b.addEventListener('click',()=>showCard(b.dataset.card));
+ // A sideways swipe; touches that start on a chart or a field belong to it.
+ d.addEventListener('touchstart',e=>{start=e.touches.length===1&&!e.target.closest('svg.detail-svg,svg.hold-svg,input,textarea,.detail-accounts-wrap')?[e.touches[0].clientX,e.touches[0].clientY]:null;},{passive:true});
+ d.addEventListener('touchend',e=>{if(!start)return;const dx=e.changedTouches[0].clientX-start[0],dy=e.changedTouches[0].clientY-start[1];start=null;if(Math.abs(dx)>70&&Math.abs(dx)>2*Math.abs(dy)&&(other==='ring'?dx<0:dx>0))showCard(other);},{passive:true});
+}
 function renderPositions(){
  if(!store)return;const p=current(),query=$('search').value;
  const rows=bmRows(p,bmFilter,query);$('positions').replaceChildren();
@@ -509,7 +524,7 @@ function renderPositions(){
   if(r.bmState==='unresolved'||r.placeholder)name.append(text('small',r.bmState==='unresolved'?'Needs an exact instrument match':'Not held in selected accounts','fine'));
   if(r.removedSince)name.append(text('small','Absent from BM since '+r.removedSince.slice(0,10),'fine'));
   tr.append(slot,name);
-  const show=()=>showHolding(r,tr,total,target(r));
+  const show=()=>showHolding(r,tr);
   tr.addEventListener('click',show);tr.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();show();}});
   $('positions').append(tr);
   // Live prices re-render the table: keep an open detail card in step with it.
@@ -529,7 +544,7 @@ const signalReady=(slug,plan)=>{const s=signalDoc?.stocks.get(slug);return s?.pl
 const signalWaiting=(slug,plan)=>{const s=signalDoc?.stocks.get(slug);return s?.plan===plan&&Boolean(s.signal)&&s.signal.ai?.agree!==true;};
 const planMark=r=>{const plan=planFor(comments?.plans,r.key);return plan?{plan,ready:signalReady(r.key,plan),waiting:signalWaiting(r.key,plan)}:null;};
 function openRing(r,from){
- used('ring',r.name);ringReturn=from;stopRing?.();
+ used('ring',r.name);ringReturn=from;shownHolding={r,from};stopRing?.();$('ring-menu').hidden=true;
  stopRing=fillRingCard({head:$('ring-dialog-head'),body:$('ring-dialog-body')},{name:r.name,entries:analysis.stocks.get(r.key),gap:priceGap(r),notes:notesPanel(r),signals:openSignals={state:()=>({checkedAt:signalDoc?.checkedAt,stock:signalDoc?.stocks.get(r.key)}),ready:plan=>signalReady(r.key,plan),waiting:plan=>signalWaiting(r.key,plan),reload:refreshSignals}});
  const d=$('ring-dialog');if(!d.open)d.showModal();
 }
@@ -643,6 +658,11 @@ function renderMap(rows){
 }
 for(const [id,map] of [['show-list',false],['show-map',true]])$(id).addEventListener('click',()=>{used('map');asMap=map;renderPositions();});
 $('ring-dialog-close').addEventListener('click',()=>$('ring-dialog').close());
+const ringMenu=on=>{$('ring-menu').hidden=!on;$('ring-more').setAttribute('aria-expanded',String(on));};
+$('ring-more').addEventListener('click',()=>ringMenu($('ring-menu').hidden));
+for(const [id,section] of [['ring-sources','ring-sources-box'],['ring-rules','ring-rules-box']])$(id).addEventListener('click',()=>{ringMenu(false);const box=$('ring-dialog-body').querySelector('.'+section);if(box){box.hidden=false;box.scrollIntoView({behavior:'smooth',block:'nearest'});}});
+$('ring-key').addEventListener('click',()=>{ringMenu(false);$('open-help').click();});
+$('ring-dialog').addEventListener('click',e=>{if(!$('ring-menu').hidden&&!e.target.closest('#ring-menu,#ring-more'))ringMenu(false);});
 $('ring-dialog').addEventListener('click',e=>{if(e.target===e.currentTarget)$('ring-dialog').close();});
 $('ring-dialog').addEventListener('close',()=>{stopRing?.();stopRing=null;if(ringReturn?.isConnected)ringReturn.focus({preventScroll:true});});
 // Portfolio share bar: fill = current value's share, gold line = the share at the average buying
@@ -713,15 +733,10 @@ function holdFigure(r){
   two(day(best.date)+' '+best.date.slice(0,4)+(best.account?' · '+best.account:''),(best.quantity?number(best.quantity)+' × ₹'+(best.cost/best.quantity).toLocaleString('en-IN',{maximumFractionDigits:2})+' = ':'')+money(best.cost)+' · '+periodLabel(age));};
  sv.addEventListener('pointermove',pick);sv.addEventListener('pointerdown',pick);
  sv.addEventListener('pointerleave',()=>{marks.forEach(m=>m.classList.remove('hold-lot-on'));cur.setAttribute('visibility','hidden');sum();});sum();
- const bars=text('div','','hold-bars'),max=Math.max(Math.abs(r.xirr),Math.abs(h.actualPct),1);
- for(const [k,v] of [['Gain so far',h.actualPct],['XIRR / year',r.xirr]]){
-  const row=text('div','','hold-bar'),track=text('span','','hold-track'),fill=text('i','',v<0?'hold-loss':'hold-gain');fill.style.width=(Math.abs(v)/max*100).toFixed(1)+'%';track.append(fill);
-  row.append(text('span',k,'hold-k'),track,text('strong',pct(v),v<0?'loss':'gain'));bars.append(row);
- }
  const who=text('div','','hold-who'),byAcc=new Map();for(const l of h.lots)byAcc.set(l.account||'unknown',(byAcc.get(l.account||'unknown')||0)+l.cost);
  for(const [a,c] of [...byAcc].sort((p,q)=>q[1]-p[1])){const sp=text('span','','hold-who-item'),k=text('i','','donut-key');k.style.background=colourOf(a);sp.append(k,text('span',a));who.append(sp);}
  const avg=text('span','','hold-who-item'),ak=text('i','','hold-avg-key');avg.append(ak,text('span','average date'));who.append(avg);
- fig.append(text('h4','Return and time held'),read,sv,who,bars);return fig;
+ fig.append(text('h4','Purchases'),read,sv,who);return fig;
 }
 // Larger price chart for the detail card: closes and the 200-day average with the six-month high and
 // low marked on the axis; pointing at (or touching) the chart shows that day's close and 200 DMA.
@@ -740,51 +755,53 @@ function detailChart(t,rupees){
  };
  svgChart.addEventListener('pointermove',move);svgChart.addEventListener('pointerdown',move);svgChart.addEventListener('pointerleave',()=>{show(t.points.length-1);cross.setAttribute('visibility','hidden');dot.setAttribute('visibility','hidden');});
  const wrap=text('div','','dc-wrap');wrap.append(tip,svgChart);
- fig.append(wrap,text('figcaption',`Daily closes ${t.points[0][0]} to ${t.points.at(-1)[0]} · dashed: 200-day average · touch or hover for a day`,'fine'));return fig;
+ fig.append(wrap);return fig;
 }
-// Detail card for a holding (its own dialog): prices, shares of the portfolio, BM figures, a
-// larger 200 DMA chart and the per-account split.
+// Detail card for a holding (its own dialog, VB-033): the figures first, then pictures (today,
+// weight, price, purchases), the per-account split, and dividends behind a tap.
+let dividendsOpen=false,chartRange='All',shownHolding=null;
 function fillHoldingDialog(r,p,total,targetShare){
  const head=$('holding-dialog-head');head.replaceChildren();const title=text('div','','holding-title');title.append(text('h3',r.name));
  if(r.bmState!=='other')title.append(text('span',{member:'BM',missing:'Not held',unresolved:'Match unclear',removed:'Removed from BM'}[r.bmState],'bm-badge '+r.bmState));
- head.append(title,text('p',r.placeholder?'Not held in selected accounts':r.accounts.join(' · '),'fine'));
- const judged=analysis?.stocks.get(r.key);if(judged)head.append(ringButton(judged.at(-1),priceGap(r),r.name,from=>openRing(r,from),planMark(r)));
- if(analysisStatus||judged)head.append(text('p',stockLine(analysisStatus,r.key,judged),'fine'));
- const summary=text('div','','detail-summary');for(const [k,v,cls] of [['Value',r.placeholder?'—':money(r.value),''],['Invested',r.placeholder?'—':money(r.cost),''],['Unrealised',r.placeholder?'—':money(r.pnl),r.pnl<0?'loss':'gain'],['Return',pct(r.returnPct),r.pnl<0?'loss':'gain'],['XIRR',r.placeholder||!numeric(r.xirr)?'—':pct(r.xirr),numeric(r.xirr)?(r.xirr<0?'loss':'gain'):''],['Quantity',number(r.quantity),'']]){const d=text('div');d.append(text('span',k,'fine'),text('strong',v,cls));summary.append(d);}
- const bar=text('div','','detail-bar');weightBar(bar,r,total,Math.max(numeric(r.weight)?r.weight:0,numeric(r.cost)&&numeric(total)&&total>0?r.cost/total*100:0,targetShare||0)*1.15,targetShare);
- const per=(v,q)=>numeric(v)&&numeric(q)&&q>0?v/q:null,avg=per(r.cost,r.quantity),price=per(r.value,r.quantity);
- const share=v=>numeric(v)?v.toFixed(2)+'%':'—',rupees=v=>numeric(v)?'₹'+v.toLocaleString('en-IN',{maximumFractionDigits:2}):'—';
- const facts=[['Average buy price',rupees(avg)],['Price now',rupees(price)+(numeric(avg)&&numeric(price)?` (${pct((price/avg-1)*100)})`:'')],
-  ['Portfolio share',share(r.weight)],['At average buy price',share(numeric(r.cost)&&numeric(total)&&total>0?r.cost/total*100:null)]];
- // BM in one line: target, current share of BM holdings, and the gap.
- if(r.bmState!=='other')facts.push(['BM target · now · gap',`${share(r.bmTarget)} · ${share(r.bmWeight)} · ${numeric(r.bmDrift)?(r.bmDrift>=0?'+':'')+r.bmDrift.toFixed(2)+' pp':'—'}`]);
- const t=trends?.stocks.get(r.key),last=t?.points.at(-1);
- if(t)facts.push(['200 DMA',numeric(last[2])?rupees(last[2]):'Not enough days']);
- const grid=text('dl','','detail-facts');for(const [k,v] of facts){const d=text('div');d.append(text('dt',k),text('dd',v));grid.append(d);}
- const box=text('div','','detail-body');box.append(grid);
+ head.append(title);
+ const judged=analysis?.stocks.get(r.key);if(judged)head.append(ringButton(judged.at(-1),priceGap(r),r.name,()=>showCard('ring'),planMark(r)));
+ $('holding-dialog').querySelector('.card-switch').hidden=!judged;
+ const held=!r.placeholder,tone=x=>numeric(x)?(x<0?'loss':'gain'):'';
+ const stats=text('div','','detail-summary');
+ for(const [k,v,sub,cls] of [['Value',held?money(r.value):'—',held?'invested '+money(r.cost):'not held',''],['Unrealised',held&&numeric(r.pnl)?(r.pnl>0?'+':'')+money(r.pnl):'—','',tone(r.pnl)],['Return',pct(r.returnPct),'',tone(r.pnl)],['XIRR',held&&numeric(r.xirr)?pct(r.xirr):'—','a year',held?tone(r.xirr):'']]){const d=text('div');d.append(text('span',k,'fine'),text('strong',v,cls));if(sub)d.append(text('small',sub,'fine'));stats.append(d);}
+ const box=text('div','','detail-body');box.append(stats);
  const day=dayInfo(r);
- if(day){
-  const fig=text('div','','detail-day');fig.append(text('span','Today','fine'));dayBar(fig,day,Math.min(10,Math.max(3,Math.abs(day.pct))));
-  if(numeric(day.amount))fig.append(text('small',(day.amount>=0?'+':'−')+money(Math.abs(day.amount))+(day.live?' · live':' · last saved close'),'fine'));
-  box.append(fig);
+ if(day){const fig=text('div','','detail-day');fig.append(text('span','Today','fine'));dayBar(fig,day,Math.min(10,Math.max(3,Math.abs(day.pct))));if(numeric(day.amount)){const amount=text('small',(day.amount>=0?'+':'−')+money(Math.abs(day.amount)),'fine');amount.title=day.live?'Live quote':'Last saved close';fig.append(amount);}box.append(fig);}
+ // The bar's marks carry the BM target; its figures are not written out.
+ if(held){
+  const weight=text('div','','detail-weight'),share=v=>numeric(v)?v.toFixed(1)+'%':'—',labels=text('div','','detail-weight-labels');
+  const bar=text('div','','detail-bar');weightBar(bar,r,total,Math.max(numeric(r.weight)?r.weight:0,numeric(r.cost)&&numeric(total)&&total>0?r.cost/total*100:0,targetShare||0)*1.15,targetShare);
+  labels.append(text('span',share(r.weight)+' of portfolio'),text('span',share(numeric(r.cost)&&numeric(total)&&total>0?r.cost/total*100:null)+' at buy price'));if(numeric(targetShare))labels.append(text('span','| BM','bm-word'));
+  weight.append(bar,labels);box.append(weight);
  }
- if(t)box.append(detailChart(t,rupees));
+ const per=(v,q)=>numeric(v)&&numeric(q)&&q>0?v/q:null,avg=per(r.cost,r.quantity),price=per(r.value,r.quantity);
+ const rupees=v=>numeric(v)?'₹'+v.toLocaleString('en-IN',{maximumFractionDigits:2}):'—';
+ const t=trends?.stocks.get(r.key);
+ if(t){const last=t.points.at(-1),gap=dmaGap(t,price),line=text('div','','price-line');line.append(text('strong',rupees(numeric(price)?price:last[1])),text('span',numeric(last[2])?'200 DMA '+rupees(last[2])+(numeric(gap)?' · '+(gap>=0?'+':'')+gap.toFixed(0)+'%':''):'200 DMA: not enough days','fine'));box.append(line,rangedChart(t,rupees));}
+ if(held){const tiles=text('div','','tiles');for(const [k,v] of [['Avg price',rupees(avg)],['Now',rupees(price)],['Quantity',number(r.quantity)]]){const d=text('div');d.append(text('small',k),text('strong',v));tiles.append(d);}box.append(tiles);}
  if(r.byAccount?.length>1||r.byAccount?.length===1&&p.accounts.length>1){
-  const table=text('table','','detail-accounts'),head=document.createElement('tr');for(const h of ['Account','Quantity','Avg buy price','Invested','Value','Return'])head.append(text('th',h));table.append(head);
-  for(const a of r.byAccount){const row=document.createElement('tr'),ret=numeric(a.value)&&numeric(a.cost)&&a.cost>0?(a.value/a.cost-1)*100:null;
-   for(const [v,cls] of [[a.account,''],[number(a.quantity),''],[rupees(per(a.cost,a.quantity)),''],[money(a.cost),''],[money(a.value),''],[pct(ret),numeric(ret)?(ret<0?'loss':'gain'):'']])row.append(text('td',v,cls));table.append(row);}
-  const wrap=text('div','','detail-accounts-wrap');wrap.append(table);box.append(wrap);
+  const colours=accountColors(allAccountNames()),list=text('div','','by-account');list.append(text('h4','By account'));
+  for(const a of r.byAccount){const row=text('div','','by-row'),key=text('i','','donut-key'),who=text('span','','by-who'),sum=text('span','','by-sum'),ret=numeric(a.value)&&numeric(a.cost)&&a.cost>0?(a.value/a.cost-1)*100:null;
+   key.style.background=colours.get(a.account)||OTHER_COLOR;who.append(text('span',a.account),text('small',number(a.quantity)+' × '+rupees(per(a.cost,a.quantity))));sum.append(text('strong',money(a.value)),text('small',money(a.cost)));
+   row.append(key,who,sum,text('span',pct(ret),'by-return '+tone(ret)));list.append(row);}
+  box.append(list);
  }
- // Dividends come last: the card opens on price, return and the chart.
+ if(r.hold)box.append(holdFigure(r));
+ // Dividends come last and open on a tap.
  const dv=r.payouts;
- if(r.placeholder){/* not held: no payouts */}
- else{
-  const sec=text('div','','detail-dividends');sec.append(text('h4','Dividend payouts'));
+ if(held){
+  const sec=document.createElement('details');sec.className='detail-dividends';sec.open=dividendsOpen;sec.addEventListener('toggle',()=>dividendsOpen=sec.open);
+  sec.append(text('summary','Dividends · '+(dv.count?money(dv.total):'none')));
   if(!r.isin)sec.append(text('p','Dividends cannot be matched: this stock has no known ISIN.','fine'));
   else if(!p.dividendAccounts.length)sec.append(text('p','No saved dividend reports for the selected accounts.','fine'));
   else if(!dv.count)sec.append(text('p','No dividends credited in the saved reports.','fine'));
   else{
-   sec.append(text('p',`${money(dv.total)} in ${dv.count} credit${dv.count===1?'':'s'}`+(numeric(dv.yieldOnCost)?` · ${dv.yieldOnCost.toFixed(2)}% of invested cost`:'')+' · last '+dv.last.date,'fine'));
+   sec.append(text('p',`${dv.count} credit${dv.count===1?'':'s'}`+(numeric(dv.yieldOnCost)?` · ${dv.yieldOnCost.toFixed(2)}% of invested`:'')+' · last '+dv.last.date,'fine'));
    const tbl=text('table','','detail-accounts'),hr=document.createElement('tr');for(const h of ['Ex-date','Per share','Shares','Amount'])hr.append(text('th',h));tbl.append(hr);
    for(const c of dv.rows.slice(0,8)){const row=document.createElement('tr');for(const v of [c.date,numeric(c.perShare)?rupees(c.perShare):'—',number(c.shares),money(c.amount)])row.append(text('td',v));tbl.append(row);}
    const w=text('div','','detail-accounts-wrap');w.append(tbl);sec.append(w);
@@ -792,8 +809,15 @@ function fillHoldingDialog(r,p,total,targetShare){
   }
   box.append(sec);
  }
- if(r.hold&&numeric(r.xirr))box.append(holdFigure(r));   // last, below the dividends
- $('holding-dialog-body').replaceChildren(summary,bar,box);
+ $('holding-dialog-body').replaceChildren(box);
+}
+// The price chart with the same range strip as Home, over the days the saved closes cover.
+function rangedChart(t,rupees){
+ const wrap=text('div','','ranged-chart'),strip=text('div','','range-strip'),holder=text('div','');
+ const points=t.points.map(x=>({date:x[0]})),ranges=availableRanges(points);if(!ranges.includes(chartRange))chartRange='All';
+ const draw=()=>{const from=rangeStart(points,RANGES.find(([k])=>k===chartRange)?.[1]),cut=t.points.filter(x=>x[0]>=from);holder.replaceChildren(detailChart({...t,points:cut.length>1?cut:t.points},rupees));for(const b of strip.children)b.setAttribute('aria-pressed',String(b.textContent===chartRange));};
+ for(const k of ranges){const b=text('button',k);b.type='button';b.addEventListener('click',()=>{used('range');chartRange=k;draw();});strip.append(b);}
+ strip.hidden=ranges.length<2;draw();wrap.append(holder,strip);return wrap;
 }
 $('holding-dialog-close').addEventListener('click',()=>$('holding-dialog').close());
 $('holding-dialog').addEventListener('click',e=>{if(e.target===e.currentTarget)$('holding-dialog').close();});
