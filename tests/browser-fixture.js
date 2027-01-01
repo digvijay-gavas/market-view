@@ -60,7 +60,7 @@ if(usageMode){
 // Business analysis (analysis=1): invented judgements and prices for the two invented companies.
 if(window.location?.search?.includes('analysis=1')){
  const part=(verdict,why)=>({verdict,why,rule:'Invented rule.',facts:[['Invented figure','₹10 crore'],['Change','+5%']]});
- const entry=(period,marks,priceGap,flag='')=>({period,skillVersion:1,flag,priceGap,parts:Object.fromEntries(['growth','real','steady','returns','owners'].map((id,i)=>[id,part(marks[i],'Invented reason for '+id)]))});
+ const entry=(period,marks,priceGap,flag='')=>({period,skillVersion:1,judgedAt:new Date(Date.now()-(period==='2025-12'?3:90*24)*3600000).toISOString(),flag,priceGap,parts:Object.fromEntries(['growth','real','steady','returns','owners'].map((id,i)=>[id,part(marks[i],'Invented reason for '+id)]))});
  const points=(gap,dma=100)=>Array.from({length:40},(_,i)=>[new Date(Date.UTC(2026,7,1+i*2)).toISOString().slice(0,10),dma+i*gap/10,dma]);
  children['synthetic-root'].push({...folder('mv-data','market-view-data'),parents:['synthetic-root']});
  children['mv-data']=[file('analysis-copy','_market-view-analysis.json'),file('trends-copy','_market-view-trends.json'),...(children['mv-data']||[])];
@@ -69,6 +69,8 @@ if(window.location?.search?.includes('analysis=1')){
   'synthetic-alpha':{entries:[entry('2025-06',['good','good','good','good','good'],12),entry('2025-09',['mid','good','good','good','good'],4),entry('2025-12',['mid','mid','good','good','good'],-3,'One-off gain')]},
   'synthetic-beta':{entries:[entry('2025-06',['mid','good','mid','mid','na'],-9),entry('2025-09',['weak','weak','mid','mid','na'],-14),entry('2025-12',['weak','weak','weak','mid','na'],-18)]}}};
  const when=new Date(Date.now()-180000).toISOString();
+ children['mv-data'].push(file('status-copy','_market-view-analysis-status.json'));
+ docs['status-copy']={version:1,ranAt:new Date(Date.now()-3*3600000).toISOString(),held:2,lastRun:{checked:2,added:1,failed:1,stoppedBy:''},stocks:{'synthetic-beta':{result:'failed',checkedAt:when}}};
  children['mv-data'].push(file('signals-copy','_market-view-signals.json'),file('plans-copy','_market-view-comments.json'));
  // A year of invented history, so the chart and its comparison chips can be seen.
  const days=Array.from({length:53},(_,i)=>new Date(Date.now()-(52-i)*7*86400000).toISOString().slice(0,10)),closes=(from,rise,wave)=>days.map((d,i)=>[d,from*(1+rise*i/52+Math.sin(i/4)*wave)]);

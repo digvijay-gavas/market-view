@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {judgeQuarter,applyJudgement,strength,place,validAnalysis,appendAnalysis,PARTS} from '../src/analysis.js';
+import {judgeQuarter,applyJudgement,strength,place,validAnalysis,appendAnalysis,PARTS,analysisAges} from '../src/analysis.js';
 
 // Invented figures: three years of quarters, growing 5% a quarter.
 const periods=['2024','2025','2026'].flatMap(y=>['03','06','09','12'].map(m=>y+'-'+m)).slice(0,11);
@@ -77,4 +77,11 @@ test('the saved file keeps what was said and adds what is new',()=>{
  assert.equal(validAnalysis({version:2,stocks:{}}),null);
  assert.throws(()=>appendAnalysis({version:2},{}),/ANALYSIS_FILE_UNSUPPORTED/);
  assert.throws(()=>appendAnalysis(null,{'x-ltd':[{period:'2026-09'}]}),/INVALID_ANALYSIS_ENTRY/);
+});
+
+test('analysis ages list the freshest first, never analysed last, and leave out non-companies',()=>{
+ const now=Date.parse('2026-01-10T00:00:00Z'),held=[{key:'old',name:'Old'},{key:'none',name:'None'},{key:'fund',name:'Fund'},{key:'new',name:'New'}];
+ const stocks=new Map([['old',[{judgedAt:'2026-01-01T00:00:00Z'}]],['new',[{judgedAt:'2026-01-09T00:00:00Z'}]]]);
+ const rows=analysisAges({stocks:{fund:{result:'not-a-company'},old:{result:'failed'}}},stocks,held,now);
+ assert.deepEqual(rows.map(r=>[r.key,r.age&&r.age/86400000,r.failed]),[['new',1,false],['old',9,true],['none',null,false]]);
 });

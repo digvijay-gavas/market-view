@@ -12,6 +12,15 @@ export function stockLine(status,slug,entries,now=new Date()){
  if(at)return quarterLabel(at.period)+' quarter'+(at.judgedAt?', analysed '+daysAgo(at.judgedAt,now):'');
  return 'Not analysed yet';
 }
+// How old each held company's analysis is, freshest first and never-analysed last (the Data tab's
+// race). failed: the last try could not read its results. Funds and other non-companies are left out.
+export function analysisAges(status,stocks,held,now=Date.now()){
+ return held.flatMap(({key,name})=>{
+  const s=status?.stocks?.[key];if(s?.result==='not-a-company')return [];
+  const at=Date.parse(stocks?.get(key)?.at(-1)?.judgedAt||'');
+  return [{key,name,age:Number.isFinite(at)?Math.max(0,now-at):null,failed:['failed','no-figures'].includes(s?.result)}];
+ }).sort((x,y)=>(x.age??Infinity)-(y.age??Infinity)||x.name.localeCompare(y.name));
+}
 // The Status tab's line about the processor's runs.
 export function statusLine(status,analysed,held,now=new Date()){
  const count=analysed+' of '+held+' holdings analysed';
