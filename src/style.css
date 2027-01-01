@@ -644,3 +644,33 @@ button[role=switch][aria-checked=true]{background:var(--accent)}button[role=swit
 .key-planet .k-planet{width:34px;height:34px;border-radius:50%;background:#2a8b5a}
 .help-more{margin-top:12px;font-size:12px}.help-more summary{color:var(--accent);cursor:pointer;margin-bottom:8px}
 .usage-recent li.fine{display:block}
+/* Menus, pickers and notifications (VB-032): sheets from the bottom on a phone. */
+.menu-head{display:flex;align-items:center;justify-content:space-between;padding:2px 6px 6px}
+.app-menu-list #menu-dashboard>button,.app-menu-list #disconnect{display:flex;align-items:center;gap:12px;width:100%;min-height:46px}
+.app-menu-list #disconnect{margin:0;color:var(--red)}
+.app-menu-list #live-mode{margin:2px 6px 8px}
+@media(max-width:700px){
+ .app-menu-list{position:fixed;left:0;right:0;top:auto;bottom:0;max-width:none;max-height:90dvh;overflow:auto;border-radius:20px 20px 0 0;padding:12px 10px calc(14px + env(safe-area-inset-bottom));box-shadow:0 0 0 100vmax #0009}
+ dialog.holding-dialog.sheet{height:auto;max-height:85dvh;margin:auto 0 0;border-radius:20px 20px 0 0}
+ #folder-panel.as-sheet{position:fixed;left:0;right:0;bottom:0;z-index:12;max-height:85dvh;overflow:auto;margin:0;border-radius:20px 20px 0 0;box-shadow:0 0 0 100vmax #0009}
+}
+@media(min-width:701px){#folder-panel.as-sheet{position:fixed;left:50%;top:80px;z-index:12;width:min(520px,92vw);transform:translateX(-50%);box-shadow:0 0 0 100vmax #0009}}
+.folder-current{padding:12px;border:1px solid var(--accent);border-radius:12px;font-weight:600;font-size:13px}
+#folder-panel .section-head{justify-content:space-between}
+#account-options .account-choice{display:flex;align-items:center;gap:12px;min-height:46px;border-bottom:1px solid var(--line)}
+#account-options input{flex:none;width:18px;height:18px;min-height:0;margin:0}#account-options .core-name{flex:1}#account-options .core-weight{color:var(--muted);font-size:12px}
+#accounts-dialog .chips{align-items:center;margin-top:12px}#accounts-dialog .chips .fine{flex:1}
+.chips .link-button{border:0;color:var(--accent);font-weight:700;font-size:14px}
+.bell-alerts{display:flex;align-items:center;gap:8px;margin-left:auto}#bell-alerts-why:empty{display:none}
+#bell-list{display:flex;flex-direction:column;gap:10px}
+.signal-card{display:grid;gap:8px;width:100%;padding:12px;border-color:var(--line);border-radius:14px;background:transparent;text-align:left}
+.signal-card:disabled,.bell-item:disabled{opacity:1;cursor:default}
+.signal-card.agreed-buy{border-color:#3ddc84}.signal-card.agreed-exit{border-color:var(--red)}
+.signal-head{display:flex;align-items:center;gap:10px}.signal-who{display:grid;flex:1;min-width:0}.signal-who small{color:var(--muted)}
+.sig-arrow{flex:none;width:20px;text-align:center;font-style:normal;font-size:20px;font-weight:700}
+.level-track{position:relative;display:block;height:6px;border-radius:3px;background:#2c3435}.level-mid{position:absolute;left:50%;top:-4px;width:2px;height:14px;background:var(--muted)}
+.level-dot{position:absolute;top:-3px;width:12px;height:12px;margin-left:-6px;border-radius:50%}.dot-buy{background:#3ddc84}.dot-exit{background:var(--red)}
+.signal-foot{display:flex;justify-content:space-between;gap:10px}.signal-foot span:first-child{flex:1}.signal-foot span:last-child{white-space:nowrap}
+#bell-list .bell-item.bell-old{display:flex;align-items:center;gap:10px;width:100%;min-height:42px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;text-align:left}
+#bell-list .bell-old strong{flex:1;font-weight:400;font-size:13px}
+.app-menu-list .menu-head button{width:auto;min-height:0}

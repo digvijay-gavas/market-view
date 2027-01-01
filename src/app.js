@@ -12,7 +12,7 @@ import {RefreshSchedule} from './refresh.js';
 import {ANALYSIS_FILE,STATUS_FILE,analysisAges,statusLine,stockLine,validAnalysis,PARTS} from './analysis.js';
 import {COMMENTS_FILE,validComments,notesFor,addNote,removeNote,saveComments,saveDriveFile,setPlan,planFor} from './comments.js';
 import {hasPasskey,removePasskey,passkeySupported,createPasskey,openPasskey,savePasskey} from './passkey.js';
-import {SIGNALS_FILE,PUSH_FILE,SIGNAL_WORDS,validSignals,minutesAgo} from './signals.js';
+import {SIGNALS_FILE,PUSH_FILE,SIGNAL_WORDS,validSignals,minutesAgo,aiWords} from './signals.js';
 import {ringButton,ringIcon,fillRingCard,drawMap} from './analysis-view.js';
 import {holdingPeriod,periodLabel,dayFromTrend,groupHoldings,matchCore,validCore,CORE_FILE} from './holding-detail.js';
 import {GROUPS_FILE,validGroups,matchGroups,planetName} from './groups.js';
@@ -163,7 +163,7 @@ function clearData() {
   for(const id of ['analysis-race','history-chart'])$(id).replaceChildren();history=null;historyRoot=null;trends=null;groupList=null;analysis=null;comments=null;analysisStatus=null;signalDoc=null;$('bell').hidden=true;$('bell-dialog').close();$('analysis-state').textContent='—';$('holdings-map').replaceChildren();$('ring-dialog').close();
   $('back-portfolio').hidden=true;
   for(const id of ['positions','stats','allocation','largest','race','bm-weights','warnings','folder-results'])$(id).replaceChildren();
-  $('account-options').replaceChildren();$('account-panel').hidden=true;$('account-button').setAttribute('aria-expanded','false');$('account-button').textContent='Accounts: All accounts ▾';$('account-chip').hidden=true;$('menu-dashboard').hidden=true;$('folder-id').value='';$('search').value='';document.documentElement.classList.remove('searching');$('freshness').textContent='';$('store-name').textContent='Portfolio';
+  $('account-options').replaceChildren();$('accounts-dialog').close();$('account-chip').hidden=true;$('menu-dashboard').hidden=true;$('folder-id').value='';$('search').value='';document.documentElement.classList.remove('searching');$('freshness').textContent='';$('store-name').textContent='Portfolio';
   $('bm-note').textContent='';
   $('holdings-title').textContent='Holdings';
   for(const id of ['refresh','load-folder','find-folders'])$(id).disabled=false;
@@ -190,6 +190,9 @@ function disconnect(message='Disconnected. Portfolio data has been cleared.') {
 // Disconnect by choice also asks Google which account next time.
 $('disconnect').addEventListener('click',()=>{closeAppMenu();forgetUnlock();signedInBefore(false);try{localStorage.removeItem(ACCOUNT_KEY);}catch{}disconnect();});
 // The logo opens a small menu (Disconnect lives there to keep the top bar compact).
+$('menu-close').addEventListener('click',()=>{closeAppMenu();$('brand-button').focus();});
+$('menu-help').addEventListener('click',()=>{closeAppMenu();$('open-help').click();});
+$('menu-lock').addEventListener('click',()=>lockApp());
 function closeAppMenu(){$('app-menu').hidden=true;$('brand-button').setAttribute('aria-expanded','false');}
 $('brand-button').addEventListener('click',event=>{event.stopPropagation();if($('disconnect').hidden){location.href='./';return;}const open=$('app-menu').hidden;$('app-menu').hidden=!open;$('brand-button').setAttribute('aria-expanded',String(open));if(open)[...$('app-menu').querySelectorAll('[role=menuitem]')].find(b=>b.offsetParent)?.focus();});
 document.addEventListener('click',event=>{if(!$('app-menu').hidden&&!event.target.closest('.app-menu'))closeAppMenu();});
@@ -233,13 +236,13 @@ function displayStore(result,id,views){
  store=result;selectedRoot=id;
  if(selectionRoot!==id){selectedAccounts=restoreSelection($('client-id').value.trim(),id);coreKeys=restoreCore($('client-id').value.trim(),id);selectionRoot=id;}
  renderAccountPicker();
- $('folder-panel').hidden=true;$('folder-results').replaceChildren();render();loadHistory();startVisit();
+ folderSheet(false);$('folder-panel').hidden=true;$('folder-results').replaceChildren();render();loadHistory();startVisit();
 }
 function cacheStatus(message){cacheMessage=message;$('cache-state').textContent=((cacheSavedAt?'Dashboard cached '+cacheAge(cacheSavedAt)+' · ':'')+message)||'—';}
 async function openFolder(id,force=false) {
  if(busy)return false;
  let succeeded=false;
- if(selectedRoot!==id){refreshSchedule.stop();live.clear();store=null;cacheSavedAt=null;$('dashboard').hidden=true;$('back-portfolio').hidden=true;}
+ if(selectedRoot!==id){folderSheet(false);refreshSchedule.stop();live.clear();store=null;cacheSavedAt=null;$('dashboard').hidden=true;$('back-portfolio').hidden=true;}
  await action(async attempt=>{
   const cache=portfolioCache,drive=reader,cloud=cloudCache;
   let cached=await cache?.get('portfolio:'+id),saved=null;
@@ -312,8 +315,10 @@ $('live-mode').replaceChildren(...LIVE_MODES.map(m=>{const b=text('button',m.sho
 setInterval(()=>{if(store)renderAgo();},30000);
 $('live-fetch').addEventListener('click',()=>{used('live');live.fetchNow();});
 renderLive();
-$('change-folder').addEventListener('click',()=>{closeAppMenu();if(!token)return;$('folder-panel').hidden=false;$('dashboard').hidden=true;$('back-portfolio').hidden=false;});
-$('back-portfolio').addEventListener('click',()=>{if(store){$('folder-panel').hidden=true;$('dashboard').hidden=false;}});
+// With a portfolio on screen the folder choice is a sheet over it; on a first run it is the page.
+function folderSheet(on){$('folder-panel').classList.toggle('as-sheet',on);if(on){$('folder-current').textContent=store.root.name+' · in use ✓';}$('folder-current').hidden=!on;}
+$('change-folder').addEventListener('click',()=>{closeAppMenu();if(!token||!store)return;folderSheet(true);$('folder-panel').hidden=false;$('back-portfolio').hidden=false;});
+$('back-portfolio').addEventListener('click',()=>{if(store){folderSheet(false);$('folder-panel').hidden=true;$('dashboard').hidden=false;}});
 $('search').addEventListener('input',renderPositions);$('search').addEventListener('change',()=>{if($('search').value)used('search');});
 document.addEventListener('visibilitychange',()=>{if(token&&Date.now()>=expiry)endSession('Google access expired. Connect again.');});
 window.addEventListener('pageshow',event=>{if(event.persisted&&token&&Date.now()>=expiry-10000)endSession('Google access expired. Connect again to continue.');});
@@ -462,7 +467,6 @@ function renderAge(){
  age.querySelector('span').textContent=ago(t.prices).replace(' ago','');age.title=$('live-status').title;
 }
 $('age').addEventListener('click',()=>$('age').setAttribute('aria-expanded',String(document.documentElement.classList.toggle('show-details'))));
-$('account-quick').addEventListener('click',event=>{event.stopPropagation();if($('app-menu').hidden)$('brand-button').click();if($('account-panel').hidden)$('account-button').click();});
 let openHolding=null,holdingReturn=null;
 function showHolding(r,from,total=current().value,targetShare=null){used('holding',r.name);openHolding=r.key;holdingReturn=from;fillHoldingDialog(r,current(),total,targetShare);const d=$('holding-dialog');if(!d.open)d.showModal();}
 function renderPositions(){
@@ -555,17 +559,24 @@ function showSignals(){
 function drawBell(){
  const rows=new Map(store?current().positions.map(r=>[r.key,r]):[]),live=liveSignals();
  const nameOf=slug=>rows.get(slug)?.name||signalDoc.stocks.get(slug)?.name||slug;
- const item=(slug,title,detail,cls)=>{
-  const b=text('button','','bell-item '+cls),r=rows.get(slug);b.type='button';b.append(text('strong',title),text('span',detail,'fine'));
-  if(r&&analysis?.stocks.has(slug))b.addEventListener('click',()=>{$('bell-dialog').close();openRing(r,$('bell'));});else b.disabled=true;
-  return b;
+ const opens=(b,slug)=>{const r=rows.get(slug);b.type='button';if(r&&analysis?.stocks.has(slug))b.addEventListener('click',()=>{$('bell-dialog').close();openRing(r,$('bell'));});else b.disabled=true;return b;};
+ const arrow=kind=>text('i',kind==='buy'?'↑':'↓','sig-arrow '+(kind==='buy'?'sig-buy':'sig-exit'));
+ // A card a signal: the dot is the price against the level (middle), within the zone the signal holds in.
+ const card=([slug,s])=>{
+  const sig=s.signal,agreed=sig.ai?.agree===true,b=opens(text('button','','signal-card'+(agreed?' agreed-'+sig.kind:'')),slug),head=text('span','','signal-head'),who=text('span','','signal-who');
+  who.append(text('strong',nameOf(slug)),text('small',(sig.kind==='buy'?'Buy':'Exit')+(sig.since?' · '+minutesAgo(sig.since):'')));
+  head.append(arrow(sig.kind),who,text('span',sig.ai?agreed?'Confirmed':'Unconfirmed':'Not checked','chip-note'));
+  const track=text('span','','level-track'),level=sig.level?.price;
+  if(numeric(s.price)&&numeric(level)&&level>0){const dot=text('i','','level-dot '+(sig.kind==='buy'?'dot-buy':'dot-exit'));dot.style.left=(50+Math.max(-1,Math.min(1,(s.price/level-1)/.06))*46).toFixed(1)+'%';track.append(text('i','','level-mid'),dot);}
+  const foot=text('span','','signal-foot');foot.append(text('span',sig.why,'fine'),text('span',numeric(level)?'level ₹'+level.toLocaleString('en-IN'):'','fine'));
+  b.append(head,track,foot);b.title=aiWords(sig.ai)+(sig.ai?.why?': '+sig.ai.why:'');return b;
  };
- const now=live.map(([slug,s])=>item(slug,SIGNAL_WORDS[s.signal.kind]+' · '+nameOf(slug),(s.signal.ai?s.signal.ai.agree?'Confirmed by AI':'Unconfirmed':'Not yet checked')+(s.signal.since?' · first seen '+minutesAgo(s.signal.since):'')+' · '+s.signal.why,s.signal.ai?.agree?'bell-'+s.signal.kind:''));
  const current_=new Set(live.map(([slug,s])=>slug+s.signal.since));
- const past=(signalDoc?.history||[]).filter(h=>!current_.has(h.slug+h.at)).slice(-10).reverse().map(h=>item(h.slug,SIGNAL_WORDS[h.kind]+' · '+nameOf(h.slug),minutesAgo(h.at)+' · '+h.why,'bell-old'));
+ const past=(signalDoc?.history||[]).filter(h=>!current_.has(h.slug+h.at)).slice(-10).reverse().map(h=>{const b=opens(text('button','','bell-item bell-old'),h.slug);b.append(arrow(h.kind),text('strong',nameOf(h.slug)+' · '+(h.kind==='buy'?'buy':'exit')),text('span',minutesAgo(h.at),'fine'));b.title=h.why;return b;});
  $('bell-checked').textContent=signalDoc?.checkedAt?'Checked '+minutesAgo(signalDoc.checkedAt):'The PC has not checked yet';
- $('bell-list').replaceChildren(...(now.length?now:[text('p','No signal right now.','fine')]),...(past.length?[text('h4','Earlier'),...past]:[]));
+ $('bell-list').replaceChildren(...(live.length?live.map(card):[text('p','No signal right now.','fine')]),...(past.length?[text('h4','Earlier'),...past]:[]));
 }
+$('bell-alerts').addEventListener('click',()=>$('alerts-on').click());
 $('bell').addEventListener('click',()=>{
  drawBell();$('bell-dialog').showModal();
  try{localStorage.setItem('marketView.signalsSeen',new Date().toISOString());}catch{}
@@ -587,6 +598,8 @@ async function alertSubscription(){
  if(!('serviceWorker' in navigator)||!('PushManager' in window)||Notification.permission!=='granted')return null;
  return await (await navigator.serviceWorker.getRegistration('./src/'))?.pushManager.getSubscription()||null;
 }
+function mirrorAlerts(){const main=$('alerts-on'),copy=$('bell-alerts');copy.setAttribute('aria-checked',main.getAttribute('aria-checked'));copy.disabled=main.disabled;$('bell-alerts-why').textContent=$('alerts-state').textContent;}
+new MutationObserver(mirrorAlerts).observe($('alerts-row'),{attributes:true,childList:true,subtree:true,characterData:true});
 async function showAlertsState(){try{$('alerts-on').setAttribute('aria-checked',String(Boolean(await alertSubscription())));}catch{}}
 // Off: this device stops receiving, and its address leaves the list the PC reads.
 async function alertsOff(subscription){
@@ -1088,33 +1101,32 @@ const refreshSchedule=new RefreshSchedule({
 });
 function resumeRefresh(){if(document.visibilityState==='visible')refreshSchedule.check();}
 window.addEventListener('focus',resumeRefresh);window.addEventListener('online',resumeRefresh);window.addEventListener('pageshow',resumeRefresh);document.addEventListener('visibilitychange',resumeRefresh);
+const accountValues=()=>new Map(buildPortfolio(store.snapshots).accounts.map(a=>[a.name,a.value]));
 function renderAccountPicker(){
  const names=[...new Set(store.snapshots.map(s=>s.partition))].sort();
  const chosen=names.filter(name=>selectedAccounts===null||selectedAccounts.includes(name));
- accountLabel(chosen);$('account-options').replaceChildren();
+ const values=accountValues();accountLabel(chosen);$('account-options').replaceChildren();
  for(const name of names){const label=text('label','','account-choice'),input=document.createElement('input');input.type='checkbox';input.value=name;input.checked=chosen.includes(name);
   input.addEventListener('change',()=>{
    const selected=[...$('account-options').querySelectorAll('input:checked')].map(input=>input.value);
    selectedAccounts=selected.length===names.length?null:selected.sort();persistAccountChoice();used('accounts');
    accountLabel(selected);render();
-  });label.append(input,text('span',name));$('account-options').append(label);
+  });label.append(input,text('span',name,'core-name'),text('span',shortMoney(values.get(name)),'core-weight'));$('account-options').append(label);
  }
 }
-// The picker lives in the brand menu; a chip under the title says when only some accounts are shown.
+// The picker is a sheet opened from the top bar; a chip under the title says when only some accounts are shown.
 function accountLabel(chosen){
  const text=selectedAccounts===null?'All accounts':chosen.length===0?'No accounts chosen':chosen.length===1?chosen[0]:chosen.length+' accounts';
- $('account-button').textContent='Accounts: '+text+' ▾';$('account-button').title=chosen.join(', ');
- $('account-quick').hidden=!store||new Set(store.snapshots.map(s=>s.partition)).size<2;$('account-quick').textContent=text+' ▾';
+ $('account-quick').hidden=!store||new Set(store.snapshots.map(s=>s.partition)).size<2;$('account-quick').textContent=text+' ▾';$('account-quick').title=chosen.join(', ');
  $('account-chip').hidden=selectedAccounts===null;$('account-chip').textContent='Showing '+text+(chosen.length>1&&selectedAccounts!==null?' ('+chosen.join(', ')+')':'');
  $('menu-dashboard').hidden=!store;
 }
 function persistAccountChoice(){const saved=saveSelection($('client-id').value.trim(),selectedRoot,selectedAccounts);$('account-save-status').textContent=saved?'Selection saved':'Browser storage blocked; selection lasts for this page only.';}
-function closeAccounts(){ $('account-panel').hidden=true;$('account-button').setAttribute('aria-expanded','false');}
-$('account-button').addEventListener('click',()=>{const open=$('account-panel').hidden;$('account-panel').hidden=!open;$('account-button').setAttribute('aria-expanded',String(open));});
 $('accounts-all').addEventListener('click',()=>{used('accounts');selectedAccounts=null;persistAccountChoice();renderAccountPicker();render();});
 $('accounts-none').addEventListener('click',()=>{used('accounts');selectedAccounts=[];persistAccountChoice();renderAccountPicker();render();});
-document.addEventListener('click',event=>{if(!event.target.closest('.account-picker'))closeAccounts();});
-document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('account-panel').hidden){closeAccounts();$('account-button').focus();}});
+$('account-quick').addEventListener('click',()=>{if(!store)return;renderAccountPicker();$('accounts-dialog').showModal();});
+for(const id of ['accounts-close','accounts-done'])$(id).addEventListener('click',()=>$('accounts-dialog').close());
+$('accounts-dialog').addEventListener('click',e=>{if(e.target===e.currentTarget)$('accounts-dialog').close();});
 
 function rememberSession(){
  const session={clientId:$('client-id').value.trim(),accessToken:token,expiresAt:expiry,rootId:selectedRoot||'',cacheScope:portfolioCache?.scope,sharedCacheWriter:cloudCache?.writeEnabled===true};
@@ -1244,7 +1256,7 @@ bubble=setupBubble($('bubble'),id=>{
  if(id==='core')return $('core-toggle').click();
  document.documentElement.classList.add('searching');$('search').focus();
 });
-function refreshBubble(){bubble?.set(bubbleActions(activeView,{canLock,ready:!$('dashboard').hidden,core:!groupList&&$('corsat-chart').classList.contains('chart-current')}));}
+function refreshBubble(){$('menu-lock').hidden=!canLock;bubble?.set(bubbleActions(activeView,{canLock,ready:!$('dashboard').hidden,core:!groupList&&$('corsat-chart').classList.contains('chart-current')}));}
 new MutationObserver(refreshBubble).observe($('dashboard'),{attributes:true,attributeFilter:['hidden']});
 $('search').addEventListener('blur',()=>{if(!$('search').value)document.documentElement.classList.remove('searching');});
 // The phone's Back: close the open card first, then go Home, and only then leave.
@@ -1260,9 +1272,10 @@ function helpKey(){
 $('open-help').addEventListener('click',()=>{helpKey();$('help-groups').textContent=$('core-note').textContent;$('help-dialog').showModal();});
 for(const id of ['usage','help']){$(id+'-close').addEventListener('click',()=>$(id+'-dialog').close());$(id+'-dialog').addEventListener('click',e=>{if(e.target===e.currentTarget)$(id+'-dialog').close();});}
 const dialogs=[...document.querySelectorAll('dialog')];
-const back=new BackStack({depth:()=>dialogs.filter(d=>d.open).length+(activeView==='overview'?0:1),
- closeTop:()=>{const d=$('ring-dialog').open?$('ring-dialog'):dialogs.find(d=>d.open);if(d)d.close();else showView('overview');}});
+const back=new BackStack({depth:()=>dialogs.filter(d=>d.open).length+($('app-menu').hidden?0:1)+(activeView==='overview'?0:1),
+ closeTop:()=>{if(!$('app-menu').hidden)return closeAppMenu();const d=$('ring-dialog').open?$('ring-dialog'):dialogs.find(d=>d.open);if(d)d.close();else showView('overview');}});
 for(const d of dialogs)new MutationObserver(()=>back.sync()).observe(d,{attributes:true,attributeFilter:['open']});
+new MutationObserver(()=>back.sync()).observe($('app-menu'),{attributes:true,attributeFilter:['hidden']});
 window.addEventListener('popstate',()=>back.popped());
 const rememberedClient=oauthConfig?restoreUnlock():null;
 // With a passkey, a new tab asks for the fingerprint even within the day: it brings the Google session back.
