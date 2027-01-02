@@ -7,7 +7,8 @@ import {HISTORY_FILE,validHistory,historySeries,chartGeometry,RANGES,rangeStart,
 import {comparisons,places} from './compare.js';
 import {TRENDS_FILE,validTrends,dmaGap,trendGeometry,holdingBar,bmTargetShare} from './trends.js';
 import {raceScale,raceProgress,shortAgo,accountColors,donutSlices,ACCOUNT_COLORS,OTHER_COLOR} from './charts.js';
-import {decryptClientId,rememberUnlock,restoreUnlock,forgetUnlock} from './pin.js';
+import {decryptClientId,forgetUnlock} from './pin.js';
+import {amountCover,LeaveLock} from './privacy.js';
 import {RefreshSchedule} from './refresh.js';
 import {ANALYSIS_FILE,STATUS_FILE,analysisAges,statusLine,stockLine,validAnalysis,PARTS} from './analysis.js';
 import {COMMENTS_FILE,validComments,notesFor,addNote,removeNote,saveComments,saveDriveFile,setPlan,planFor} from './comments.js';
@@ -188,7 +189,7 @@ function disconnect(message='Disconnected. Portfolio data has been cleared.') {
   clearData();signedOutView(false);$('disconnect').hidden=true;status(message);
 }
 // Disconnect by choice also asks Google which account next time.
-$('disconnect').addEventListener('click',()=>{closeAppMenu();forgetUnlock();signedInBefore(false);try{localStorage.removeItem(ACCOUNT_KEY);}catch{}disconnect();});
+$('disconnect').addEventListener('click',()=>{closeAppMenu();signedInBefore(false);try{localStorage.removeItem(ACCOUNT_KEY);}catch{}disconnect();});
 // The logo opens a small menu (Disconnect lives there to keep the top bar compact).
 $('menu-close').addEventListener('click',()=>{closeAppMenu();$('brand-button').focus();});
 $('menu-help').addEventListener('click',()=>{closeAppMenu();$('open-help').click();});
@@ -212,15 +213,17 @@ $('connect').addEventListener('click',()=>{
   $('connect').disabled=true;const attempt=generation;
   const client=google.accounts.oauth2.initTokenClient({client_id:clientId,scope:READ_SCOPE+' '+CACHE_SCOPE,include_granted_scopes:false,...(signedInBefore()&&lastAccount()?{login_hint:lastAccount()}:{}),
     callback:response=>{
+      leaveLock.end();
       if(attempt!==generation)return;
       $('connect').disabled=false;
       if(response.error||!response.access_token)return status('Google authorization was not completed. Try connecting again.',true);
       if(!google.accounts.oauth2.hasGrantedAllScopes(response,READ_SCOPE)&&!google.accounts.oauth2.hasGrantedAllScopes(response,CACHE_SCOPE))return status('Drive read-only permission is required to read the existing store.',true);
       activateSession({clientId,accessToken:response.access_token,expiresAt:Date.now()+Number(response.expires_in||3600)*1000,rootId:selectedRoot||'',sharedCacheWriter:google.accounts.oauth2.hasGrantedAllScopes(response,CACHE_SCOPE)});freshSignIn=true;signedInBefore(true);rememberAccount(response.access_token);offerPasskey();
       status('Connected. Finding your Market data…');openSaved();
-    },error_callback:()=>{if(attempt===generation){$('connect').disabled=false;status('The Google popup was closed or blocked. Allow popups and try again.',true);}}
+    },error_callback:()=>{leaveLock.end();if(attempt===generation){$('connect').disabled=false;status('The Google popup was closed or blocked. Allow popups and try again.',true);}}
   });
-  try {client.requestAccessToken({prompt:signedInBefore()?'':'select_account'});}catch{ $('connect').disabled=false;status('Could not open Google authorization. Check this site’s authorized JavaScript origin in Google Cloud.',true); }
+  leaveLock.begin();
+  try {client.requestAccessToken({prompt:signedInBefore()?'':'select_account'});}catch{ leaveLock.end();$('connect').disabled=false;status('Could not open Google authorization. Check this site’s authorized JavaScript origin in Google Cloud.',true); }
 });
 async function action(work) {
   if(busy)return;
@@ -783,7 +786,7 @@ function fillHoldingDialog(r,p,total,targetShare){
  const rupees=v=>numeric(v)?'₹'+v.toLocaleString('en-IN',{maximumFractionDigits:2}):'—';
  const t=trends?.stocks.get(r.key);
  if(t){const last=t.points.at(-1),gap=dmaGap(t,price),line=text('div','','price-line');line.append(text('strong',rupees(numeric(price)?price:last[1])),text('span',numeric(last[2])?'200 DMA '+rupees(last[2])+(numeric(gap)?' · '+(gap>=0?'+':'')+gap.toFixed(0)+'%':''):'200 DMA: not enough days','fine'));box.append(line,rangedChart(t,rupees));}
- if(held){const tiles=text('div','','tiles');for(const [k,v] of [['Avg price',rupees(avg)],['Now',rupees(price)],['Quantity',number(r.quantity)]]){const d=text('div');d.append(text('small',k),text('strong',v));tiles.append(d);}box.append(tiles);}
+ if(held){const tiles=text('div','','tiles');for(const [k,v] of [['Avg price',rupees(avg)],['Now',rupees(price)],['Quantity',number(r.quantity)]]){const d=text('div');d.append(text('small',k),text('strong',v,k==='Quantity'?'private':''));tiles.append(d);}box.append(tiles);}
  if(r.byAccount?.length>1||r.byAccount?.length===1&&p.accounts.length>1){
   const colours=accountColors(allAccountNames()),list=text('div','','by-account');list.append(text('h4','By account'));
   for(const a of r.byAccount){const row=text('div','','by-row'),key=text('i','','donut-key'),who=text('span','','by-who'),sum=text('span','','by-sum'),ret=numeric(a.value)&&numeric(a.cost)&&a.cost>0?(a.value/a.cost-1)*100:null;
@@ -803,7 +806,7 @@ function fillHoldingDialog(r,p,total,targetShare){
   else{
    sec.append(text('p',`${dv.count} credit${dv.count===1?'':'s'}`+(numeric(dv.yieldOnCost)?` · ${dv.yieldOnCost.toFixed(2)}% of invested`:'')+' · last '+dv.last.date,'fine'));
    const tbl=text('table','','detail-accounts'),hr=document.createElement('tr');for(const h of ['Ex-date','Per share','Shares','Amount'])hr.append(text('th',h));tbl.append(hr);
-   for(const c of dv.rows.slice(0,8)){const row=document.createElement('tr');for(const v of [c.date,numeric(c.perShare)?rupees(c.perShare):'—',number(c.shares),money(c.amount)])row.append(text('td',v));tbl.append(row);}
+   for(const c of dv.rows.slice(0,8)){const row=document.createElement('tr');for(const v of [c.date,numeric(c.perShare)?rupees(c.perShare):'—',number(c.shares),money(c.amount)])row.append(text('td',v,row.children.length===2?'private':''));tbl.append(row);}
    const w=text('div','','detail-accounts-wrap');w.append(tbl);sec.append(w);
    if(dv.rows.length>8)sec.append(text('p',`Latest 8 of ${dv.rows.length} credits shown.`,'fine'));
   }
@@ -1178,7 +1181,8 @@ async function turnOnPasskey(){
  const say=t=>{$('passkey-state').textContent=t;};
  try{
   const session=token?{clientId:$('client-id').value.trim(),accessToken:token,expiresAt:expiry,rootId:selectedRoot||'',cacheScope:portfolioCache?.scope,sharedCacheWriter:cloudCache?.writeEnabled===true}:null;
-  passkey=await createPasskey({clientId:$('client-id').value.trim(),session});
+  leaveLock.begin();
+  passkey=await createPasskey({clientId:$('client-id').value.trim(),session}).finally(()=>leaveLock.end());
   say('Fingerprint unlock is on for this device.');status('Fingerprint unlock is on for this device.');
  }catch(error){
   const why=error.message==='PASSKEY_NO_SECRET'?'This browser or password manager cannot do fingerprint unlock. Your PIN still works.':'Fingerprint unlock was not turned on.';
@@ -1193,7 +1197,7 @@ async function unlockWithPasskey(){
  $('passkey-unlock').disabled=true;
  try{
   const {handle,content}=await openPasskey();
-  passkey=handle;rememberUnlock(content.clientId);
+  passkey=handle;
   if(content.session)saveSession(content.session);
   unlocked(content.clientId);signInNow();
  }catch{status('Fingerprint unlock did not work. Use your PIN, or try again.',true);}
@@ -1248,7 +1252,7 @@ async function unlockApp(){
  try{
   const pin=$('app-pin').value,clientId=await decryptClientId(oauthConfig,pin);
   try{localStorage.setItem('marketView.pinLength',String(pin.length));}catch{}
-  $('app-pin').value='';drawPin();rememberUnlock(clientId);unlocked(clientId);signInNow();
+  $('app-pin').value='';drawPin();unlocked(clientId);signInNow();
  }catch(error){$('app-pin').value='';drawPin();status(error.message,true);}
  finally{$('unlock').disabled=false;}
 }
@@ -1272,7 +1276,7 @@ drawPin();
 // Only straight after a tap: without one a browser blocks Google's popup, so the button waits instead.
 function signInNow(){if(!token&&signedInBefore()&&navigator.userActivation?.isActive!==false&&window.google?.accounts?.oauth2)$('connect').click();}
 // Lock: the PIN or fingerprint is needed again. The tab's Google session stays for after.
-function lockApp(){forgetUnlock();try{sessionStorage.setItem('marketView.locked','1');}catch{}location.reload();}
+function lockApp(){try{sessionStorage.setItem('marketView.locked','1');}catch{}location.reload();}
 // The floating bubble (VB-027): Lock everywhere, Search as well on Holdings.
 let canLock=false,bubble=null;
 bubble=setupBubble($('bubble'),id=>{
@@ -1301,10 +1305,17 @@ const back=new BackStack({depth:()=>dialogs.filter(d=>d.open).length+($('app-men
 for(const d of dialogs)new MutationObserver(()=>back.sync()).observe(d,{attributes:true,attributeFilter:['open']});
 new MutationObserver(()=>back.sync()).observe($('app-menu'),{attributes:true,attributeFilter:['hidden']});
 window.addEventListener('popstate',()=>back.popped());
-const rememberedClient=oauthConfig?restoreUnlock():null;
-// With a passkey, a new tab asks for the fingerprint even within the day: it brings the Google session back.
-if(rememberedClient&&(!hasPasskey()||restoreSession(rememberedClient)))unlocked(rememberedClient);
-else if(oauthConfig){
+// Left, minimised or switched away from: covered at once, and back at the lock screen (VB-034).
+const leaveLock=new LeaveLock({unlocked:()=>canLock&&$('unlock-panel').hidden,
+ lock:()=>document.documentElement.classList.add('covered'),restart:()=>location.reload()});
+document.addEventListener('visibilitychange',()=>document.visibilityState==='hidden'?leaveLock.leave():leaveLock.back());
+window.addEventListener('pageshow',event=>{if(event.persisted)leaveLock.back();});
+// Amounts start covered every time; the eye shows them until the app is next opened.
+const amounts=amountCover(document.body);amounts.hide();
+$('amounts').addEventListener('click',()=>{if(amounts.hidden)amounts.show();else amounts.hide();$('amounts').setAttribute('aria-pressed',String(!amounts.hidden));});
+// Nothing stays unlocked between openings; this clears what earlier versions remembered.
+forgetUnlock();
+if(oauthConfig){
  opening(false);$('connect-panel').hidden=true;$('unlock-panel').hidden=false;$('passkey-unlock').hidden=!hasPasskey();
  status(hasPasskey()?'Use your fingerprint, or your PIN.':'Enter your app PIN to continue.');
  // Not straight after Lock: that would undo it with one touch of a prompt nobody asked for.

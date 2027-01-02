@@ -21,19 +21,6 @@ export async function decryptClientId(config,pin){
   const value=new TextDecoder().decode(plaintext);if(!clientPattern.test(value))throw new Error();return value;
  }catch{throw new Error('PIN could not unlock this app. Check the PIN and try again.');}
 }
-// Remembered unlock: after a correct PIN, the unlocked client ID (never the PIN) is kept in
-// localStorage for a day, so the PIN is asked once a day. The Lock button ends it at once.
+// Earlier versions kept the unlock for a day; that record is only ever removed now (VB-034).
 const UNLOCK_KEY='marketView.unlock';
-export const UNLOCK_MS=24*60*60000;
-export function rememberUnlock(clientId,{storage=globalThis.localStorage,now=Date.now()}={}){
- if(!clientPattern.test(clientId))return false;
- try{storage.setItem(UNLOCK_KEY,JSON.stringify({version:1,clientId,until:now+UNLOCK_MS}));return true;}catch{return false;}
-}
-export function restoreUnlock({storage=globalThis.localStorage,now=Date.now()}={}){
- try{
-  const r=JSON.parse(storage.getItem(UNLOCK_KEY)||'null');
-  if(r?.version===1&&clientPattern.test(r.clientId)&&Number.isFinite(r.until)&&r.until>now&&r.until<=now+UNLOCK_MS)return r.clientId;
- }catch{}
- forgetUnlock({storage});return null;
-}
 export function forgetUnlock({storage=globalThis.localStorage}={}){try{storage.removeItem(UNLOCK_KEY);}catch{}}

@@ -702,3 +702,6 @@ button[role=switch][aria-checked=true]{background:var(--accent)}button[role=swit
 .ring-signal p{font-size:13px}.ring-signal .ring-signal-title{font-size:14px}
 /* A sideways swipe swaps the two cards; it must not also act as the browser's Back. */
 html{overscroll-behavior-x:none}dialog.holding-dialog{overscroll-behavior:contain;touch-action:pan-y}
+/* Private figures (VB-034): the eye, and the cover while the app is not in front. */
+html.covered body,html.covered body *{visibility:hidden!important;transition:none!important}
+.amounts-eye{display:grid;place-items:center;flex:none;width:36px;min-height:36px;padding:0;border:0;background:transparent;color:var(--muted)}.amounts-eye[aria-pressed=true]{color:var(--accent)}.amounts-eye[aria-pressed=true] .eye-off{display:none}

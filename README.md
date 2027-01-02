@@ -67,6 +67,8 @@ The repository should remain private if the account plan supports Pages from pri
 3. Every push to `main` publishes: the **Deploy Pages** workflow runs the tests, builds the allowlisted `dist/` and deploys only that. It can also be run by hand with `publish_site` set to true. To check what is live without signing in, open `https://digvijay-gavas.github.io/market-view/version.json`: `commit` is the deployed commit and `builtAt` the build time. The `github-pages` environment can require a reviewer.
 4. For the resulting `https://OWNER.github.io/REPOSITORY/` URL, register `https://OWNER.github.io` as the Google OAuth JavaScript origin. Relative paths support a repository subpath. No OAuth secret or token is needed in GitHub Actions or repository settings.
 
+**Privacy on the phone.** With a PIN configured, the app locks the moment it is minimised or switched away from, and every opening starts at the lock screen (fingerprint or PIN). Amounts and quantities are covered each time it opens; the eye at the top shows them. The recent-apps preview is drawn by the phone and may still show the last screen.
+
 The app supports an encrypted public client ID in `src/config.js`, unlocked with a PIN. When no encrypted configuration is set, it asks for the public client ID at runtime. The client ID is not a secret. Never upload portfolio files or OAuth desktop JSON into this repository. Production changes go live with the next push to `main`.
 
 ## Validation
