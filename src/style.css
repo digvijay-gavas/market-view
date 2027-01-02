@@ -713,3 +713,10 @@ body:has(#amounts[aria-pressed=true]) .bubble .eye-off{display:none}
 /* The two cards sliding past each other (VB-035). */
 .holding-dialog.peek::backdrop{background:transparent}
 .detail-svg,.hold-svg{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+/* Name, actions and tabs stay at the top; the incoming card shows only its content until chosen. */
+.holding-dialog{overflow-x:hidden}
+.card-top{position:sticky;top:-16px;z-index:4;margin:-16px -16px 12px;padding:16px 16px 0;background:inherit}.card-top .holding-dialog-top{align-items:center;margin-bottom:10px}.card-top .card-switch{margin:0}
+.card-head{display:flex;flex:1;align-items:center;gap:10px;min-width:0}.card-head .holding-title{flex:1;min-width:0}.card-head h3{margin:0}.card-head .ring-button{flex:none;margin:0}.card-head .ring-button .ring-flag{display:none}
+.card-top .ring-menu{top:62px}
+.card-top .icon-btn,.more-space{flex:none;width:40px;height:40px;min-height:0}
+.holding-dialog.peek{background:transparent;border-color:transparent;box-shadow:none;overflow:hidden}.holding-dialog.peek .card-top{visibility:hidden}

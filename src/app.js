@@ -487,17 +487,21 @@ function slideCard(which){
  sliding=true;next.classList.add('peek');
  if(ring)openRing(r,from,{quiet:true});else showHolding(r,from,{quiet:true});
  const width=innerWidth,side=ring?1:-1,full=now.offsetWidth>=width-1;
- const place=dx=>{if(!full)return;now.style.transform=`translateX(${dx}px)`;next.style.transform=`translateX(${dx+side*width}px)`;};
- const glide=on=>{for(const d of [now,next])d.style.transition=on?'transform .22s ease-out':'';};
+ // Only what is under the top moves; the top of the card in front stays where it is.
+ const body=d=>$(d.id+'-body'),bodies=[body(now),body(next)];next.scrollTop=0;
+ const place=dx=>{if(!full)return;bodies[0].style.transform=`translateX(${dx}px)`;bodies[1].style.transform=`translateX(${dx+side*width}px)`;};
+ const glide=on=>{for(const b of bodies)b.style.transition=on?'transform .22s ease-out':'';};
+ const underline=to=>{for(const b of now.querySelectorAll('.card-switch button'))b.setAttribute('aria-pressed',String(b.dataset.card===to));};
  place(0);
  return {
   move:dx=>place(dx),
   end(commit){
    const done=()=>{
     const gone=commit?now:next;if(commit){next.classList.remove('peek');used(ring?'ring':'holding',r.name);}
-    gone.close();next.classList.remove('peek');glide(false);now.style.transform=next.style.transform='';sliding=false;
+    gone.close();next.classList.remove('peek');glide(false);for(const b of bodies)b.style.transform='';underline(ring?'holding':'ring');sliding=false;
    };
    if(!full||matchMedia('(prefers-reduced-motion:reduce)').matches)return done();
+   if(commit)underline(which);
    glide(true);place(commit?-side*width:0);setTimeout(done,230);
   }
  };
@@ -573,6 +577,7 @@ const planMark=r=>{const plan=planFor(comments?.plans,r.key);return plan?{plan,r
 function openRing(r,from,{quiet=false}={}){
  if(!quiet)used('ring',r.name);ringReturn=from;shownHolding={r,from};stopRing?.();$('ring-menu').hidden=true;
  stopRing=fillRingCard({head:$('ring-dialog-head'),body:$('ring-dialog-body')},{name:r.name,entries:analysis.stocks.get(r.key),gap:priceGap(r),notes:notesPanel(r),signals:openSignals={state:()=>({checkedAt:signalDoc?.checkedAt,stock:signalDoc?.stocks.get(r.key)}),ready:plan=>signalReady(r.key,plan),waiting:plan=>signalWaiting(r.key,plan),reload:refreshSignals}});
+ cardHead($('ring-dialog-head'),r);
  const d=$('ring-dialog');if(!d.open)d.showModal();
 }
 // Notes are hidden when they could not be read, so a save never starts from a file that was not seen.
@@ -784,14 +789,19 @@ function detailChart(t,rupees){
  const wrap=text('div','','dc-wrap');wrap.append(tip,svgChart);
  fig.append(wrap);return fig;
 }
+// The top of both cards is the same, so it stays put while the content under it slides (VB-035).
+function cardHead(head,r){
+ const title=text('div','','holding-title');title.append(text('h3',r.name));
+ if(r.bmState!=='other')title.append(text('span',{member:'BM',missing:'Not held',unresolved:'Match unclear',removed:'Removed from BM'}[r.bmState],'bm-badge '+r.bmState));
+ head.replaceChildren(title);
+ const judged=analysis?.stocks.get(r.key);if(judged)head.append(ringButton(judged.at(-1),priceGap(r),r.name,()=>showCard('ring'),planMark(r)));
+}
 // Detail card for a holding (its own dialog, VB-033): the figures first, then pictures (today,
 // weight, price, purchases), the per-account split, and dividends behind a tap.
 let dividendsOpen=false,chartRange='All',shownHolding=null;
 function fillHoldingDialog(r,p,total,targetShare){
- const head=$('holding-dialog-head');head.replaceChildren();const title=text('div','','holding-title');title.append(text('h3',r.name));
- if(r.bmState!=='other')title.append(text('span',{member:'BM',missing:'Not held',unresolved:'Match unclear',removed:'Removed from BM'}[r.bmState],'bm-badge '+r.bmState));
- head.append(title);
- const judged=analysis?.stocks.get(r.key);if(judged)head.append(ringButton(judged.at(-1),priceGap(r),r.name,()=>showCard('ring'),planMark(r)));
+ cardHead($('holding-dialog-head'),r);
+ const judged=analysis?.stocks.get(r.key);
  $('holding-dialog').querySelector('.card-switch').hidden=!judged;
  const held=!r.placeholder,tone=x=>numeric(x)?(x<0?'loss':'gain'):'';
  const stats=text('div','','detail-summary');
