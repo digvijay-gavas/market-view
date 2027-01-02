@@ -9,6 +9,7 @@ import {TRENDS_FILE,validTrends,dmaGap,trendGeometry,holdingBar,bmTargetShare} f
 import {raceScale,raceProgress,shortAgo,accountColors,donutSlices,ACCOUNT_COLORS,OTHER_COLOR} from './charts.js';
 import {decryptClientId,forgetUnlock} from './pin.js';
 import {amountCover,LeaveLock} from './privacy.js';
+import {swipeCards} from './swipe.js';
 import {RefreshSchedule} from './refresh.js';
 import {ANALYSIS_FILE,STATUS_FILE,analysisAges,statusLine,stockLine,validAnalysis,PARTS} from './analysis.js';
 import {COMMENTS_FILE,validComments,notesFor,addNote,removeNote,saveComments,saveDriveFile,setPlan,planFor} from './comments.js';
@@ -473,19 +474,42 @@ $('age').addEventListener('click',()=>$('age').setAttribute('aria-expanded',Stri
 let openHolding=null,holdingReturn=null;
 // The BM target as a share of the whole portfolio, for the mark on a holding's weight bar.
 function targetOf(r,p){const bm=p.positions.filter(x=>x.bmState==='member'&&numeric(x.value)).reduce((a,x)=>a+x.value,0)||null;return bmTargetShare(r.bmTarget,bm,p.value);}
-function showHolding(r,from){used('holding',r.name);const p=current();openHolding=r.key;holdingReturn=from;shownHolding={r,from};fillHoldingDialog(r,p,p.value,targetOf(r,p));const d=$('holding-dialog');if(!d.open)d.showModal();}
+function showHolding(r,from,{quiet=false}={}){if(!quiet)used('holding',r.name);const p=current();openHolding=r.key;holdingReturn=from;shownHolding={r,from};fillHoldingDialog(r,p,p.value,targetOf(r,p));const d=$('holding-dialog');if(!d.open)d.showModal();}
 // The Holding and Analysis cards of one company: each opens on its own, and a swipe or tap swaps them.
+// Both cards are on screen while one slides over to the other. The incoming one is marked "peek"
+// until it is chosen, so Back and the usage counts do not see it before then.
+let sliding=false;
+function slideCard(which){
+ if(!shownHolding||sliding)return null;
+ const {r,from}=shownHolding,ring=which==='ring';
+ const next=$(ring?'ring-dialog':'holding-dialog'),now=$(ring?'holding-dialog':'ring-dialog');
+ if(next.open||!now.open||ring&&!analysis?.stocks.has(r.key))return null;
+ sliding=true;next.classList.add('peek');
+ if(ring)openRing(r,from,{quiet:true});else showHolding(r,from,{quiet:true});
+ const width=innerWidth,side=ring?1:-1,full=now.offsetWidth>=width-1;
+ const place=dx=>{if(!full)return;now.style.transform=`translateX(${dx}px)`;next.style.transform=`translateX(${dx+side*width}px)`;};
+ const glide=on=>{for(const d of [now,next])d.style.transition=on?'transform .22s ease-out':'';};
+ place(0);
+ return {
+  move:dx=>place(dx),
+  end(commit){
+   const done=()=>{
+    const gone=commit?now:next;if(commit){next.classList.remove('peek');used(ring?'ring':'holding',r.name);}
+    gone.close();next.classList.remove('peek');glide(false);now.style.transform=next.style.transform='';sliding=false;
+   };
+   if(!full||matchMedia('(prefers-reduced-motion:reduce)').matches)return done();
+   glide(true);place(commit?-side*width:0);setTimeout(done,230);
+  }
+ };
+}
+// A tap on the other card's name slides there too.
 function showCard(which){
- if(!shownHolding)return;const {r,from}=shownHolding;
- if(which==='ring'){if(!analysis?.stocks.has(r.key)||$('ring-dialog').open)return;$('holding-dialog').close();openRing(r,from);}
- else{if($('holding-dialog').open)return;$('ring-dialog').close();showHolding(r,from);}
+ const slide=slideCard(which);if(slide)requestAnimationFrame(()=>requestAnimationFrame(()=>slide.end(true)));
 }
 for(const [dialog,other] of [['holding-dialog','ring'],['ring-dialog','holding']]){
- const d=$(dialog);let start=null;
+ const d=$(dialog);
  for(const b of d.querySelectorAll('.card-switch button'))b.addEventListener('click',()=>showCard(b.dataset.card));
- // A sideways swipe; touches that start on a chart or a field belong to it.
- d.addEventListener('touchstart',e=>{start=e.touches.length===1&&!e.target.closest('svg.detail-svg,svg.hold-svg,input,textarea,.detail-accounts-wrap')?[e.touches[0].clientX,e.touches[0].clientY]:null;},{passive:true});
- d.addEventListener('touchend',e=>{if(!start)return;const dx=e.changedTouches[0].clientX-start[0],dy=e.changedTouches[0].clientY-start[1];start=null;if(Math.abs(dx)>70&&Math.abs(dx)>2*Math.abs(dy)&&(other==='ring'?dx<0:dx>0))showCard(other);},{passive:true});
+ swipeCards(d,{side:other==='ring'?1:-1,begin:()=>slideCard(other)});
 }
 function renderPositions(){
  if(!store)return;const p=current(),query=$('search').value;
@@ -546,8 +570,8 @@ let stopRing=null,ringReturn=null,asMap=false;
 const signalReady=(slug,plan)=>{const s=signalDoc?.stocks.get(slug);return s?.plan===plan&&s.signal?.ai?.agree===true;};
 const signalWaiting=(slug,plan)=>{const s=signalDoc?.stocks.get(slug);return s?.plan===plan&&Boolean(s.signal)&&s.signal.ai?.agree!==true;};
 const planMark=r=>{const plan=planFor(comments?.plans,r.key);return plan?{plan,ready:signalReady(r.key,plan),waiting:signalWaiting(r.key,plan)}:null;};
-function openRing(r,from){
- used('ring',r.name);ringReturn=from;shownHolding={r,from};stopRing?.();$('ring-menu').hidden=true;
+function openRing(r,from,{quiet=false}={}){
+ if(!quiet)used('ring',r.name);ringReturn=from;shownHolding={r,from};stopRing?.();$('ring-menu').hidden=true;
  stopRing=fillRingCard({head:$('ring-dialog-head'),body:$('ring-dialog-body')},{name:r.name,entries:analysis.stocks.get(r.key),gap:priceGap(r),notes:notesPanel(r),signals:openSignals={state:()=>({checkedAt:signalDoc?.checkedAt,stock:signalDoc?.stocks.get(r.key)}),ready:plan=>signalReady(r.key,plan),waiting:plan=>signalWaiting(r.key,plan),reload:refreshSignals}});
  const d=$('ring-dialog');if(!d.open)d.showModal();
 }
@@ -728,13 +752,13 @@ function holdFigure(r){
  // lines (never wraps), so the layout does not jump while you slide along it.
  const read=text('div','','dc-read hold-read'),cur=svgEl('rect',{y:20,width:1.5,height:88,class:'hold-cur',visibility:'hidden'});sv.append(cur);
  const two=(l1,l2)=>read.replaceChildren(text('div',l1),text('div',l2,'dc-dim'));
- const sum=()=>two(h.lots.length+(h.lots.length===1?' purchase · ':' purchases · ')+money(h.cost),'Touch the timeline for a purchase');
+ const sum=()=>two(h.lots.length+(h.lots.length===1?' purchase · ':' purchases · ')+money(h.cost),'Tap, or hold and drag, for a purchase');
  const ordered=h.lots.map((l,i)=>({...l,i})).sort((a,b)=>a.date.localeCompare(b.date));
  const pick=e=>{const rect=sv.getBoundingClientRect(),px=(e.clientX-rect.left)/rect.width*W;let best=ordered[0];for(const l of ordered)if(Math.abs(x(l.date)-px)<Math.abs(x(best.date)-px))best=l;
   marks.forEach((m,i)=>m.classList.toggle('hold-lot-on',i===best.i));cur.setAttribute('x',x(best.date)-0.75);cur.setAttribute('visibility','visible');
   const age=(t1-Date.parse(best.date+'T00:00:00Z'))/86400000;
   two(day(best.date)+' '+best.date.slice(0,4)+(best.account?' · '+best.account:''),(best.quantity?number(best.quantity)+' × ₹'+(best.cost/best.quantity).toLocaleString('en-IN',{maximumFractionDigits:2})+' = ':'')+money(best.cost)+' · '+periodLabel(age));};
- sv.addEventListener('pointermove',pick);sv.addEventListener('pointerdown',pick);
+ sv.addEventListener('pointermove',e=>{if(e.pointerType!=='touch'||sv.classList.contains('scrubbing'))pick(e);});sv.addEventListener('pointerdown',pick);
  sv.addEventListener('pointerleave',()=>{marks.forEach(m=>m.classList.remove('hold-lot-on'));cur.setAttribute('visibility','hidden');sum();});sum();
  const who=text('div','','hold-who'),byAcc=new Map();for(const l of h.lots)byAcc.set(l.account||'unknown',(byAcc.get(l.account||'unknown')||0)+l.cost);
  for(const [a,c] of [...byAcc].sort((p,q)=>q[1]-p[1])){const sp=text('span','','hold-who-item'),k=text('i','','donut-key');k.style.background=colourOf(a);sp.append(k,text('span',a));who.append(sp);}
@@ -756,7 +780,7 @@ function detailChart(t,rupees){
   const [px,py]=g.xy[i],p=t.points[i];cross.setAttribute('x1',px);cross.setAttribute('x2',px);dot.setAttribute('cx',px);dot.setAttribute('cy',py);cross.setAttribute('visibility','visible');dot.setAttribute('visibility','visible');
   show(i);
  };
- svgChart.addEventListener('pointermove',move);svgChart.addEventListener('pointerdown',move);svgChart.addEventListener('pointerleave',()=>{show(t.points.length-1);cross.setAttribute('visibility','hidden');dot.setAttribute('visibility','hidden');});
+ svgChart.addEventListener('pointermove',e=>{if(e.pointerType!=='touch'||svgChart.classList.contains('scrubbing'))move(e);});svgChart.addEventListener('pointerdown',move);svgChart.addEventListener('pointerleave',()=>{show(t.points.length-1);cross.setAttribute('visibility','hidden');dot.setAttribute('visibility','hidden');});
  const wrap=text('div','','dc-wrap');wrap.append(tip,svgChart);
  fig.append(wrap);return fig;
 }
@@ -1301,7 +1325,7 @@ function helpKey(){
 $('open-help').addEventListener('click',()=>{helpKey();$('help-groups').textContent=$('core-note').textContent;$('help-dialog').showModal();});
 for(const id of ['usage','help']){$(id+'-close').addEventListener('click',()=>$(id+'-dialog').close());$(id+'-dialog').addEventListener('click',e=>{if(e.target===e.currentTarget)$(id+'-dialog').close();});}
 const dialogs=[...document.querySelectorAll('dialog')];
-const back=new BackStack({depth:()=>dialogs.filter(d=>d.open).length+($('app-menu').hidden?0:1)+(activeView==='overview'?0:1),
+const back=new BackStack({depth:()=>dialogs.filter(d=>d.open&&!d.classList.contains('peek')).length+($('app-menu').hidden?0:1)+(activeView==='overview'?0:1),
  closeTop:()=>{if(!$('app-menu').hidden)return closeAppMenu();const d=$('ring-dialog').open?$('ring-dialog'):dialogs.find(d=>d.open);if(d)d.close();else showView('overview');}});
 for(const d of dialogs)new MutationObserver(()=>back.sync()).observe(d,{attributes:true,attributeFilter:['open']});
 new MutationObserver(()=>back.sync()).observe($('app-menu'),{attributes:true,attributeFilter:['hidden']});

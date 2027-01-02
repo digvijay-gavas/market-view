@@ -710,3 +710,6 @@ html.covered body,html.covered body *{visibility:hidden!important;transition:non
 .bubble.open .bubble-amounts{transform:translateY(-76px)}.bubble-amounts em{right:58px}
 .bubble.open[data-count="3"] .bubble-search,.bubble.open[data-count="3"] .bubble-core{transform:translateY(-122px)}.bubble.open[data-count="3"] .bubble-amounts{transform:translate(-71px,-71px)}.bubble.open[data-count="3"] .bubble-lock{transform:translateX(-100px)}.bubble[data-count="3"] .bubble-lock em{bottom:auto;right:58px}
 body:has(#amounts[aria-pressed=true]) .bubble .eye-off{display:none}
+/* The two cards sliding past each other (VB-035). */
+.holding-dialog.peek::backdrop{background:transparent}
+.detail-svg,.hold-svg{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
