@@ -705,3 +705,8 @@ html{overscroll-behavior-x:none}dialog.holding-dialog{overscroll-behavior:contai
 /* Private figures (VB-034): the eye, and the cover while the app is not in front. */
 html.covered body,html.covered body *{visibility:hidden!important;transition:none!important}
 .amounts-eye{display:grid;place-items:center;flex:none;width:36px;min-height:36px;padding:0;border:0;background:transparent;color:var(--muted)}.amounts-eye[aria-pressed=true]{color:var(--accent)}.amounts-eye[aria-pressed=true] .eye-off{display:none}
+/* The eye in the bubble (VB-034): straight up on its own, between the two others when there are three. */
+.bubble[data-single=amounts] .i-more{display:none}.bubble[data-single=amounts] .i-amounts{display:block}.bubble.open .i-amounts{display:none}
+.bubble.open .bubble-amounts{transform:translateY(-76px)}.bubble-amounts em{right:58px}
+.bubble.open[data-count="3"] .bubble-search,.bubble.open[data-count="3"] .bubble-core{transform:translateY(-122px)}.bubble.open[data-count="3"] .bubble-amounts{transform:translate(-71px,-71px)}.bubble.open[data-count="3"] .bubble-lock{transform:translateX(-100px)}.bubble[data-count="3"] .bubble-lock em{bottom:auto;right:58px}
+body:has(#amounts[aria-pressed=true]) .bubble .eye-off{display:none}

@@ -23,3 +23,11 @@ test("the app's own sign-in sheet does not lock it, unless it is left for long",
  s.lock.leave();s.t+=SIGN_IN_MS+1;s.lock.back();assert.deepEqual([s.locks,s.restarts],[1,1]);
  const done=app();done.lock.begin();done.lock.end();done.lock.leave();assert.equal(done.locks,1);
 });
+test('losing focus covers the screen without locking; focus uncovers, but never a locked app',()=>{
+ const seen=[];let unlocked=true;
+ const lock=new LeaveLock({unlocked:()=>unlocked,lock:()=>seen.push('lock'),restart:()=>seen.push('restart'),cover:on=>seen.push(on)});
+ lock.blur();lock.focus();assert.deepEqual(seen.splice(0),[true,false]);
+ lock.begin();lock.blur();assert.deepEqual(seen.splice(0),[]);lock.end();
+ lock.blur();lock.leave();lock.focus();assert.deepEqual(seen.splice(0),[true,'lock']);
+ unlocked=false;
+});

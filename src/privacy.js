@@ -42,7 +42,11 @@ export function amountCover(root,{Observer=globalThis.MutationObserver}={}){
 // one absence is let through, for a short time only.
 export const SIGN_IN_MS=2*60000;
 export class LeaveLock{
- constructor({unlocked,lock,restart,now=Date.now}){Object.assign(this,{unlocked,lock,restart,now});this.busy=0;this.away=null;this.locked=false;}
+ constructor({unlocked,lock,restart,cover=()=>{},now=Date.now}){Object.assign(this,{unlocked,lock,restart,cover,now});this.busy=0;this.away=null;this.locked=false;}
+ // Losing focus usually comes before the page is hidden, while the phone can still draw a blank
+ // screen in place of the figures. It only covers; coming back to it uncovers.
+ blur(){if(!this.locked&&!this.busy&&this.unlocked())this.cover(true);}
+ focus(){if(!this.locked)this.cover(false);}
  begin(){this.busy++;}
  end(){this.busy=Math.max(0,this.busy-1);}
  leave(){
@@ -53,6 +57,6 @@ export class LeaveLock{
  back(){
   const away=this.away;this.away=null;
   if(!this.locked&&away!==null&&this.now()-away>SIGN_IN_MS){this.locked=true;this.lock();}
-  if(this.locked)this.restart();
+  if(this.locked)this.restart();else this.cover(false);
  }
 }

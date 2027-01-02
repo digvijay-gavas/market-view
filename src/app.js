@@ -1282,6 +1282,7 @@ let canLock=false,bubble=null;
 bubble=setupBubble($('bubble'),id=>{
  if(id==='lock')return lockApp();
  if(id==='core')return $('core-toggle').click();
+ if(id==='amounts')return $('amounts').click();
  document.documentElement.classList.add('searching');$('search').focus();
 });
 function refreshBubble(){$('menu-lock').hidden=!canLock;bubble?.set(bubbleActions(activeView,{canLock,ready:!$('dashboard').hidden,core:!groupList&&$('corsat-chart').classList.contains('chart-current')}));}
@@ -1307,12 +1308,17 @@ new MutationObserver(()=>back.sync()).observe($('app-menu'),{attributes:true,att
 window.addEventListener('popstate',()=>back.popped());
 // Left, minimised or switched away from: covered at once, and back at the lock screen (VB-034).
 const leaveLock=new LeaveLock({unlocked:()=>canLock&&$('unlock-panel').hidden,
- lock:()=>document.documentElement.classList.add('covered'),restart:()=>location.reload()});
+ lock:()=>document.documentElement.classList.add('covered'),restart:()=>location.reload(),
+ cover:on=>document.documentElement.classList.toggle('covered',on)});
+// A drop-down list takes the focus too; it is not leaving.
+window.addEventListener('blur',()=>{if(document.activeElement?.tagName!=='SELECT')leaveLock.blur();});
+window.addEventListener('focus',()=>leaveLock.focus());
+document.addEventListener('pointerdown',()=>leaveLock.focus(),true);
 document.addEventListener('visibilitychange',()=>document.visibilityState==='hidden'?leaveLock.leave():leaveLock.back());
 window.addEventListener('pageshow',event=>{if(event.persisted)leaveLock.back();});
 // Amounts start covered every time; the eye shows them until the app is next opened.
 const amounts=amountCover(document.body);amounts.hide();
-$('amounts').addEventListener('click',()=>{if(amounts.hidden)amounts.show();else amounts.hide();$('amounts').setAttribute('aria-pressed',String(!amounts.hidden));});
+$('amounts').addEventListener('click',()=>{if(amounts.hidden)amounts.show();else amounts.hide();$('amounts').setAttribute('aria-pressed',String(!amounts.hidden));const words=amounts.hidden?'Show amounts':'Hide amounts',item=document.querySelector('.bubble-amounts');item.querySelector('em').textContent=words;item.setAttribute('aria-label',words);});
 // Nothing stays unlocked between openings; this clears what earlier versions remembered.
 forgetUnlock();
 if(oauthConfig){

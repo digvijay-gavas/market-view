@@ -2,19 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {bubbleActions} from '../src/bubble.js';
 
-test('holdings can search and lock; other screens only lock',()=>{
- assert.deepEqual(bubbleActions('holdings',{canLock:true,ready:true}),['search','lock']);
- assert.deepEqual(bubbleActions('overview',{canLock:true,ready:true}),['lock']);
+test('every screen can show amounts and lock; holdings can also search',()=>{
+ assert.deepEqual(bubbleActions('holdings',{canLock:true,ready:true}),['search','amounts','lock']);
+ assert.deepEqual(bubbleActions('overview',{canLock:true,ready:true}),['amounts','lock']);
 });
-test('without a PIN the bubble is search on holdings and absent elsewhere',()=>{
- assert.deepEqual(bubbleActions('holdings',{canLock:false,ready:true}),['search']);
- assert.deepEqual(bubbleActions('data',{canLock:false,ready:true}),[]);
+test('without a PIN the bubble is has search and amounts only',()=>{
+ assert.deepEqual(bubbleActions('holdings',{canLock:false,ready:true}),['search','amounts']);
+ assert.deepEqual(bubbleActions('data',{canLock:false,ready:true}),['amounts']);
+ assert.deepEqual(bubbleActions('data',{canLock:false,ready:false}),[]);
 });
 test('before a portfolio is shown there is nothing to search',()=>{
  assert.deepEqual(bubbleActions('holdings',{canLock:true,ready:false}),['lock']);
 });
 
 test('the groups view can also edit Core',()=>{
- assert.deepEqual(bubbleActions('allocation',{canLock:true,ready:true,core:true}),['core','lock']);
- assert.deepEqual(bubbleActions('allocation',{canLock:true,ready:true,core:false}),['lock']);
+ assert.deepEqual(bubbleActions('allocation',{canLock:true,ready:true,core:true}),['core','amounts','lock']);
+ assert.deepEqual(bubbleActions('allocation',{canLock:true,ready:true,core:false}),['amounts','lock']);
 });

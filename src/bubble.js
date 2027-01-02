@@ -4,6 +4,7 @@ export function bubbleActions(view,{canLock,ready,core=false}){
  const actions=[];
  if(view==='holdings'&&ready)actions.push('search');
  if(view==='allocation'&&ready&&core)actions.push('core');
+ if(ready)actions.push('amounts');
  if(canLock)actions.push('lock');
  return actions;
 }
@@ -32,9 +33,9 @@ export function setupBubble(root,onAction,doc=document){
  doc.addEventListener('keydown',event=>{if(event.key==='Escape')open(false);});
  return {set(next){
   actions=next;root.hidden=!next.length;open(false);
-  root.dataset.single=next.length===1?next[0]:'';
+  root.dataset.single=next.length===1?next[0]:'';root.dataset.count=next.length;
   for(const b of items)b.hidden=next.length<2||!next.includes(b.dataset.act);
-  main.setAttribute('aria-label',next.length===1?{lock:'Lock',search:'Search',core:'Edit Core'}[next[0]]:'Actions');
+  main.setAttribute('aria-label',next.length===1?{lock:'Lock',search:'Search',core:'Edit Core',amounts:'Show or hide amounts'}[next[0]]:'Actions');
   if(next.length>1)main.setAttribute('aria-haspopup','menu');else main.removeAttribute('aria-haspopup');
  }};
 }
