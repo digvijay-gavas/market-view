@@ -28,6 +28,7 @@ import {DriveReader,folderId,mapLimit} from './drive.js';
 import {VisitTracker,UsageLog,summarize,duration,deviceKind,VIEW_NAMES,FEATURE_NAMES} from './usage.js';
 import {restoreClientId,saveClientId,restoreSelection,saveSelection,restoreCore,saveCore,restoreChart,saveChart} from './preferences.js';
 import {restoreSession,saveSession,clearSession} from './session.js';
+import {watchForUpdates} from './shared-update.js';
 const $=id=>document.getElementById(id);
 $('client-id').value=oauthConfig?'':restoreClientId();
 $('client-id').addEventListener('input',()=>{if(!oauthConfig)saveClientId($('client-id').value.trim());});
@@ -1362,4 +1363,6 @@ if(oauthConfig){
  let locked=false;try{locked=sessionStorage.getItem('marketView.locked')==='1';}catch{}
  if(hasPasskey()&&!locked)unlockWithPasskey();
 }else initializePortfolio();
+// A new release loads at the lock screen; in use it waits, and leaving the app reloads it anyway (VB-037).
+watchForUpdates({safe:()=>$('unlock-panel').hidden?!canLock:!$('app-pin').value});
 setInterval(()=>{if(store)cacheStatus(cacheMessage);},60000);

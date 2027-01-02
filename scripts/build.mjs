@@ -12,7 +12,7 @@ if(!html.includes('Content-Security-Policy'))throw new Error('CSP is required');
 let version=(process.env.GITHUB_SHA||'').slice(0,7);
 if(!version)try{version=execFileSync('git',['rev-parse','--short','HEAD'],{cwd:root}).toString().trim();}catch{version='local';}
 const builtAt=new Date().toISOString();
-html=html.replace('__BUILD_VERSION__',version+' · '+builtAt.slice(0,16).replace('T',' ')+' UTC');await writeFile(root+'dist/index.html',html);
+html=html.replace('__APP_COMMIT__',version).replace('__BUILD_VERSION__',version+' · '+builtAt.slice(0,16).replace('T',' ')+' UTC');await writeFile(root+'dist/index.html',html);
 // Public, no-auth check of what is live: compare `commit` with the pushed HEAD after a deploy.
 await writeFile(root+'dist/version.json',JSON.stringify({commit:process.env.GITHUB_SHA||version,short:version,builtAt})+'\n');
 // Cache-bust per release: GitHub Pages lets browsers keep files for 10 minutes, which could pair a
